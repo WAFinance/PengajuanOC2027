@@ -785,6 +785,9 @@
 
     <!-- Pane 0: Dashboard -->
     <div id="paneDash">
+      <div class="justify-content-end mb-3" id="dashAksi" style="display:none">
+        <button type="button" class="btn btn-line btn-sm" id="btnExportOpdDash" title="Unduh rekap akun OPD dan status pengajuannya"><i class="bi bi-filetype-csv me-1"></i> Export CSV OPD</button>
+      </div>
       <div class="dash-grid" id="dashGrid"></div>
     </div>
 
@@ -836,9 +839,12 @@
 
     <!-- Pane 3: Kelola Akun Pengguna (Admin) -->
     <div id="paneAkun" style="display:none">
-      <div class="d-flex justify-content-between align-items-center mb-3">
+      <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
         <div class="small-note">Kelola pengguna sistem (OPD, Pokja, dan Admin). Admin dapat membuat akun langsung.</div>
-        <button class="btn btn-main btn-sm" id="btnBukaModalBuatAkun"><i class="bi bi-person-plus-fill me-1"></i> Buat Akun Baru</button>
+        <div class="d-flex flex-wrap gap-2">
+          <button type="button" class="btn btn-line btn-sm" id="btnExportOpd" title="Unduh rekap akun OPD dan status pengajuannya"><i class="bi bi-filetype-csv me-1"></i> Export CSV OPD</button>
+          <button class="btn btn-main btn-sm" id="btnBukaModalBuatAkun"><i class="bi bi-person-plus-fill me-1"></i> Buat Akun Baru</button>
+        </div>
       </div>
       <div class="tools"><div class="search"><i class="bi bi-search"></i><input id="cariAkun" placeholder="Cari satker, username, email, atau role"></div></div>
       <div class="table-responsive">
@@ -1187,7 +1193,7 @@
           <li><b>Lolos Tahap 1</b> meneruskan paket ke Pokja, <b>Tolak Penyedia</b> meminta OPD mengganti penyedia, dan <b>Undang</b> mengirim undangan klarifikasi.</li></ul></div></div>
         <div class="guide-step"><div class="guide-no">3</div><div><h6>Akumulasi Penyedia</h6><p>Buka menu Akumulasi Penyedia untuk melihat total pengajuan per penyedia (UMKK dan Non UMKK).</p></div></div>
         <div class="guide-step"><div class="guide-no">4</div><div><h6>Delegasi ke Pokja</h6><p>Pada paket Tahap 2, klik <b>Delegasikan</b> atau <b>Ganti Pokja</b>. Menu List Pokja menampilkan paket yang dipegang tiap Pokja.</p></div></div>
-        <div class="guide-step"><div class="guide-no">5</div><div><h6>Kelola Pengguna</h6><p>Aktifkan atau ubah status akun yang mendaftar. Jumlah akun yang menunggu ditampilkan di menu.</p></div></div>
+        <div class="guide-step"><div class="guide-no">5</div><div><h6>Kelola Pengguna</h6><p>Aktifkan atau ubah status akun yang mendaftar. Jumlah akun yang menunggu ditampilkan di menu. Tombol <b>Export CSV OPD</b> (di sini atau di Dashboard) mengunduh daftar OPD yang sudah membuat akun beserta status pengajuannya.</p></div></div>
         <div class="guide-step"><div class="guide-no">6</div><div><h6>Kertas Kerja dan klarifikasi</h6><p>Gunakan <b>Kertas Kerja</b> untuk melihat atau mencetak hasil formulir, dan tombol percakapan untuk klarifikasi dengan OPD.</p></div></div>
        </div>
        <div data-guide="Pokja" style="display:none">
@@ -1780,6 +1786,53 @@ const api = async (fn, ...args) => {
       if (snap.empty) throw new Error('User tidak ditemukan.');
       await snap.docs[0].ref.update({ status: statusBaru });
       return { ok: true, message: 'Status akun ' + username + ' diubah menjadi ' + statusBaru + '.' };
+    }
+
+    /* ---- REKAP OPD untuk export CSV (admin) ---- */
+    case 'getRekapOpd': {
+      if (!isAdmin(state.role)) throw new Error('Hanya Admin yang dapat mengekspor data.');
+      // Dibaca langsung dari server agar hasil export selalu data terbaru
+      const [snapU, snapP] = await Promise.all([
+        fbDb.collection('users').get(),
+        fbDb.collection('pengajuan').get()
+      ]);
+
+      const peta = {};
+      const ambil = nama => {
+        const asli = String(nama || '').trim() || '(Tanpa satker)';
+        const k = normNama(asli);
+        return peta[k] || (peta[k] = {
+          satker: asli, akun: [], paket: 0, hps: 0,
+          jumlah: { Pending: 0, Revisi: 0, Disetujui: 0, Ditolak: 0 },
+          pertama: null, terakhir: null
+        });
+      };
+
+      snapU.docs.forEach(d => {
+        const u = d.data();
+        if (u.role !== 'OPD') return;
+        ambil(u.satker).akun.push({
+          username: u.username || '', email: u.email || '', status: u.status || '',
+          dibuat: u.created_at && u.created_at.toMillis ? u.created_at.toMillis() : null
+        });
+      });
+
+      snapP.docs.forEach(d => {
+        const p = d.data();
+        const o = ambil(p.opd_pengaju);
+        o.paket++;
+        const st = kelompokStatus(p.status);
+        o.jumlah[o.jumlah[st] !== undefined ? st : 'Pending']++;
+        // Sama dengan Dashboard: paket ditolak tidak dihitung dalam total HPS
+        if (p.status !== 'Ditolak' && p.status !== 'Penyedia Ditolak') o.hps += Number(p.nilai_hps) || 0;
+        const ms = p.created_at && p.created_at.toMillis ? p.created_at.toMillis() : null;
+        if (ms) {
+          if (!o.pertama || ms < o.pertama) o.pertama = ms;
+          if (!o.terakhir || ms > o.terakhir) o.terakhir = ms;
+        }
+      });
+
+      return { opd: Object.values(peta).sort((a, b) => a.satker.localeCompare(b.satker, 'id')) };
     }
 
     /* ---- CEK KUOTA PENYEDIA ---- */
@@ -2916,6 +2969,8 @@ function renderTab() {
   const ph = $('#pageHead'), jt = JUDUL_TAB[t];
   ph.style.display = jt ? '' : 'none';
   if (jt) { ph.querySelector('i').className = 'bi ' + jt[0]; ph.querySelector('h2').textContent = jt[1]; }
+  // Tombol export di Dashboard hanya untuk Admin
+  $('#dashAksi').style.display = admin ? 'flex' : 'none';
   if (t === 'dashboard') renderDash();
   renderBannerPeriode();
 }
@@ -3157,6 +3212,51 @@ async function ubahAkun(username, status, btn) {
   } catch (e) { gagal(e); }
   finally { btn.disabled = false; }
 }
+
+/* ---------- Export CSV: akun OPD & status pengajuan ---------- */
+// Pemisah titik koma agar langsung terbagi per kolom di Excel berpengaturan Indonesia
+function selCsv(v) {
+  let s = String(v == null ? '' : v);
+  // Cegah isian pengguna dijalankan sebagai rumus oleh Excel / Sheets
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+  return '"' + s.replace(/"/g, '""') + '"';
+}
+const tglCsv = ms => ms ? new Date(ms).toLocaleString('sv-SE', { timeZone: 'Asia/Jakarta' }).slice(0, 16) : '';
+
+function unduhCsv(namaFile, baris) {
+  const isi = '\uFEFF' + baris.map(r => r.map(selCsv).join(';')).join('\r\n'); // BOM agar UTF-8 terbaca Excel
+  const url = URL.createObjectURL(new Blob([isi], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url; a.download = namaFile;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function exportCsvOpd(e) {
+  const btn = e.currentTarget; busy(btn, true, 'Menyiapkan');
+  try {
+    const { opd } = await call('getRekapOpd');
+    if (!opd.length) { toast('Belum ada data OPD untuk diekspor.', 'warning'); return; }
+    const kepala = ['No', 'Nama OPD / Satker', 'Sudah Punya Akun', 'Jumlah Akun', 'Username', 'Email', 'Status Akun', 'Tanggal Daftar (WIB)',
+      'Sudah Mengajukan', 'Jumlah Paket', 'Menunggu', 'Revisi', 'Disetujui', 'Ditolak', 'Total HPS Aktif (Rp)',
+      'Pengajuan Pertama (WIB)', 'Pengajuan Terakhir (WIB)'];
+    // Satu baris per OPD; bila punya beberapa akun, isinya digabung dengan urutan yang sama
+    const baris = opd.map((o, i) => {
+      const gabung = f => o.akun.map(f).join(' | ');
+      return [i + 1, o.satker, o.akun.length ? 'Ya' : 'Tidak', o.akun.length,
+        gabung(a => a.username), gabung(a => a.email), gabung(a => a.status), gabung(a => tglCsv(a.dibuat) || 'tidak tercatat'),
+        o.paket ? 'Sudah' : 'Belum', o.paket, o.jumlah.Pending, o.jumlah.Revisi, o.jumlah.Disetujui, o.jumlah.Ditolak, o.hps,
+        tglCsv(o.pertama), tglCsv(o.terakhir)];
+    });
+    unduhCsv('rekap-opd-' + tglCsv(Date.now()).slice(0, 10) + '.csv', [kepala].concat(baris));
+    const punyaAkun = opd.filter(o => o.akun.length);
+    const sudah = punyaAkun.filter(o => o.paket).length;
+    toast('CSV diunduh: ' + punyaAkun.length + ' OPD punya akun, ' + sudah + ' sudah mengajukan, ' + (punyaAkun.length - sudah) + ' belum.', 'success');
+  } catch (e) { gagal(e); }
+  finally { busy(btn, false); }
+}
+$('#btnExportOpd').addEventListener('click', exportCsvOpd);
+$('#btnExportOpdDash').addEventListener('click', exportCsvOpd);
 
 // Admin Buat Akun Baru Langsung
 $('#btnBukaModalBuatAkun').addEventListener('click', () => {
