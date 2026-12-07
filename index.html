@@ -757,7 +757,7 @@
           </div>
         </div>
         <div id="fileSection" class="mb-4">
-          <div class="form-section-title mb-2"><i class="bi bi-paperclip me-1 text-warning"></i>Dokumen Pendukung <span class="badge bg-secondary-subtle text-secondary fw-normal ms-1">Wajib KAK & HPS (Maks. 10 MB per berkas)</span></div>
+          <div class="form-section-title mb-2"><i class="bi bi-paperclip me-1 text-warning"></i>Dokumen Pendukung <span class="badge bg-secondary-subtle text-secondary fw-normal ms-1" id="fileBadge">Wajib KAK & HPS (Maks. 10 MB per berkas)</span></div>
           <div class="row g-3" id="pickList"></div>
           <div class="alert alert-info py-2 px-3 small d-flex align-items-center justify-content-between flex-wrap gap-2 mt-3 mb-0">
             <div>
@@ -1183,6 +1183,7 @@
           <li><b>Undangan Klarifikasi</b>: Anda diundang untuk klarifikasi; cek notifikasi dan tombol <b>Klarifikasi</b>.</li>
           <li><b>Penyedia Ditolak</b>: klik <b>Ganti Penyedia</b> dan pilih penyedia lain.</li>
           <li><b>Menunggu Verifikasi Tahap 2</b>: dokumen sedang diperiksa Pokja.</li>
+          <li><b>Revisi</b>: Admin meminta perbaikan pada Tahap 1. Klik <b>Perbaiki</b> untuk mengganti penyedia, link katalog, data paket, atau berkas, lalu klik <b>Kirim ulang revisi</b>.</li>
           <li><b>Revisi Dokumen</b>: klik <b>Perbaiki</b> atau <b>Ganti berkas</b>, lalu kirim ulang.</li>
           <li><b>Disetujui</b> atau <b>Ditolak</b>: hasil akhir pengajuan.</li></ul></div></div>
         <div class="guide-step"><div class="guide-no">6</div><div><h6>Klarifikasi dan notifikasi</h6><p>Gunakan tombol <b>Klarifikasi</b> untuk berkomunikasi dengan verifikator. Perkembangan pengajuan muncul di ikon lonceng pada bagian atas.</p></div></div>
@@ -1192,7 +1193,7 @@
         <div class="guide-step"><div class="guide-no">1</div><div><h6>Pengajuan per OPD</h6><p>Pengajuan dikelompokkan per OPD. Gunakan pilihan Konsolidasi atau Non Konsolidasi, kolom pencarian, dan filter status untuk menyaring daftar.</p></div></div>
         <div class="guide-step"><div class="guide-no">2</div><div><h6>Verifikasi Tahap 1</h6><ul>
           <li>Periksa calon penyedia beserta akumulasinya.</li>
-          <li><b>Lolos Tahap 1</b> meneruskan paket ke Pokja, <b>Tolak Penyedia</b> meminta OPD mengganti penyedia, dan <b>Undang</b> mengirim undangan klarifikasi.</li></ul></div></div>
+          <li><b>Lolos Tahap 1</b> meneruskan paket ke Pokja, <b>Perbaiki</b> mengembalikan paket ke OPD untuk diperbaiki (penyedia, link, data, atau berkas) lalu diajukan kembali, <b>Tolak Penyedia</b> meminta OPD mengganti penyedia, dan <b>Undang</b> mengirim undangan klarifikasi.</li></ul></div></div>
         <div class="guide-step"><div class="guide-no">3</div><div><h6>Akumulasi Penyedia</h6><p>Buka menu Akumulasi Penyedia untuk melihat total pengajuan per penyedia (UMKK dan Non UMKK).</p></div></div>
         <div class="guide-step"><div class="guide-no">4</div><div><h6>Delegasi ke Pokja</h6><p>Pada paket Tahap 2, klik <b>Delegasikan</b> atau <b>Ganti Pokja</b>. Menu List Pokja menampilkan paket yang dipegang tiap Pokja.</p></div></div>
         <div class="guide-step"><div class="guide-no">5</div><div><h6>Kelola Pengguna</h6><p>Aktifkan atau ubah status akun yang mendaftar. Jumlah akun yang menunggu ditampilkan di menu. Tombol <b>Export CSV OPD</b> (di sini atau di Dashboard) mengunduh daftar seluruh OPD (sama dengan pilihan di form daftar akun) beserta status akun dan pengajuannya. Tombol <b>Export CSV Pengajuan</b> (di Dashboard atau halaman pengajuan) mengunduh rincian setiap paket.</p></div></div>
@@ -1386,7 +1387,7 @@ const JENIS_DOK = { kak: 'KAK / Spesifikasi teknis', hps: 'HPS' };
 const DOK_PENDEK = { kak: 'KAK', hps: 'HPS' };
 
 // Fitur revisi: KAK, HPS, Formulir / Kertas Kerja, Calon Penyedia
-const ITEM_TOLAK = { kak: 'KAK / Spesifikasi teknis', hps: 'HPS', formulir: 'Data Formulir / Kertas Kerja', penyedia: 'Calon penyedia' };
+const ITEM_TOLAK = { penyedia: 'Calon penyedia', link: 'Link katalog', kak: 'KAK / Spesifikasi teknis', hps: 'HPS', formulir: 'Data Formulir / Kertas Kerja' };
 const MAKS_MB = 10, EKSTENSI_OK = ['pdf', 'doc', 'docx', 'xls', 'xlsx'];
 const SESSION_KEY = 'pengajuan_sesi';
 
@@ -2138,11 +2139,32 @@ const api = async (fn, ...args) => {
       const [id, d] = args;
       { const k = ketPeriode(await api('getPeriode')); if (!k.buka) return { ok: false, message: k.pesan }; }
       const kurangR = cekWajibServer(d); if (kurangR) return { ok: false, message: kurangR };
-      await fbDb.collection('pengajuan').doc(id).update({
+      const refR = fbDb.collection('pengajuan').doc(id);
+      const snapR = await refR.get();
+      if (!snapR.exists) throw new Error('Pengajuan tidak ditemukan.');
+      const lamaR = snapR.data();
+      const updR = {
         nama_paket: d.nama, calon_penyedia: d.penyedia, nilai_hps: d.nilai,
         jenis_tenaga_alih_daya: d.jenis, jumlah_tenaga: d.jumlah, link_katalog: d.link,
         kode_rup: d.rup || null, pagu_anggaran: d.pagu || null,
         status: 'Menunggu Verifikasi Tahap 1', catatan_umum: '', catatan_item: {}
+      };
+      // Catat apa saja yang diubah OPD agar verifikator mudah memeriksa ulang
+      const ubahR = [];
+      if (String(lamaR.calon_penyedia || '') !== String(d.penyedia || '')) {
+        const riwayatR = lamaR.riwayat_penyedia || [];
+        riwayatR.push({ penyedia_lama: lamaR.calon_penyedia, hps_lama: lamaR.nilai_hps, tanggal: new Date().toISOString(), alasan: 'Penggantian penyedia saat perbaikan pengajuan' });
+        updR.riwayat_penyedia = riwayatR;
+        ubahR.push('Penyedia: "' + lamaR.calon_penyedia + '" menjadi "' + d.penyedia + '"');
+      }
+      if (Number(lamaR.nilai_hps) !== Number(d.nilai)) ubahR.push('HPS: ' + rp(lamaR.nilai_hps) + ' menjadi ' + rp(d.nilai));
+      if (String(lamaR.link_katalog || '') !== String(d.link || '')) ubahR.push('Link katalog diganti');
+      if (String(lamaR.nama_paket || '') !== String(d.nama || '')) ubahR.push('Nama paket diubah');
+      if (String(lamaR.jenis_tenaga_alih_daya || '') !== String(d.jenis || '') || Number(lamaR.jumlah_tenaga) !== Number(d.jumlah)) ubahR.push('Jenis/jumlah tenaga diubah');
+      await refR.update(updR);
+      await refR.collection('klarifikasi').add({
+        pengirim: state.username, role: state.role, created_at: firebase.firestore.FieldValue.serverTimestamp(),
+        pesan: '[Perbaikan Dikirim] OPD mengirim ulang pengajuan setelah perbaikan.' + (ubahR.length ? '\nPerubahan data: ' + ubahR.join('; ') + '.' : '')
       });
       await buatNotif(['role:Admin'], { id, nama: d.nama, opd: state.satker, kons: isKonsolidasi(d.jenis, d.penyedia) }, 'warning', 'Revisi dikirim ulang, menunggu verifikasi Tahap 1');
       return { ok: true, message: 'Revisi pengajuan ' + id + ' berhasil dikirim ulang.' };
@@ -2188,6 +2210,8 @@ const api = async (fn, ...args) => {
         await buatNotif([kOpd], info, 'info', 'Lolos Tahap 1, menunggu verifikasi Pokja');
       } else if (statusBaru === 'Penyedia Ditolak') {
         await buatNotif([kOpd], info, 'danger', 'Penyedia ditolak, silakan ganti penyedia', catatan);
+      } else if (statusBaru === 'Revisi') {
+        await buatNotif([kOpd], info, 'warning', 'Pengajuan perlu diperbaiki (Tahap 1)', catatan);
       } else if (statusBaru === 'Revisi Dokumen') {
         await buatNotif([kOpd], info, 'danger', 'Perlu revisi dokumen', catatan);
         await buatNotif(['role:Admin'], info, 'danger', 'Pokja meminta revisi dokumen', catatan);
@@ -2730,6 +2754,7 @@ function aksiKartu(p) {
     const isTahap1 = p.Status === 'Pending' || p.Status === 'Menunggu Verifikasi Tahap 1' || p.Status === 'Undangan Klarifikasi';
     return (isTahap1
       ? '<button class="btn btn-sm btn-ok" data-act="Tahap1_Setuju" data-id="' + id + '" title="Setujui dan delegasikan ke Pokja"><i class="bi bi-check2-circle me-1"></i>Lolos Tahap 1</button>' +
+        '<button class="btn btn-sm btn-warn" data-act="Tahap1_Perbaiki" data-id="' + id + '" title="Kembalikan ke OPD untuk diperbaiki (ganti penyedia, link, data, atau berkas)"><i class="bi bi-pencil-square me-1"></i>Perbaiki</button>' +
         '<button class="btn btn-sm btn-no" data-act="Tahap1_Tolak" data-id="' + id + '" title="Tolak penyedia agar OPD mengganti penyedia"><i class="bi bi-x-circle me-1"></i>Tolak Penyedia</button>'
       : '') +
       ((p.Status === 'Menunggu Verifikasi Tahap 2' || p.Status === 'Revisi Dokumen')
@@ -3570,6 +3595,7 @@ document.addEventListener('click', e => {
   // Aksi Verifikasi Tahap 1 & Tahap 2
   if (act === 'delegasi') return bukaDelegasi(id);
   if (act === 'Tahap1_Setuju') return bukaAksi(id, 'Menunggu Verifikasi Tahap 2', 'Setujui Verifikasi Tahap 1 (Lanjut ke Pokja)');
+  if (act === 'Tahap1_Perbaiki') return bukaAksi(id, 'Revisi', 'Minta Perbaikan Pengajuan (Tahap 1)');
   if (act === 'Tahap1_Tolak') return bukaAksi(id, 'Penyedia Ditolak', 'Tolak Penyedia (Minta OPD Ganti Penyedia)');
   if (act === 'Tahap2_Setuju') return bukaAksi(id, 'Disetujui', 'Setujui Dokumen Persiapan Final');
   if (act === 'Tahap2_Revisi') return bukaAksi(id, 'Revisi Dokumen', 'Minta Revisi Dokumen Persiapan');
@@ -4016,10 +4042,11 @@ function buatPanelUpload(anchor, pos) {
 }
 window.addEventListener('beforeunload', e => { if (state.uploading) { e.preventDefault(); e.returnValue = ''; } });
 
-async function simpanDokumen(id, sumber, btn) {
+async function simpanDokumen(id, sumber, btn, jangkar) {
   const daftar = Object.keys(JENIS_DOK).filter(k => sumber[k]);
   for (const k of daftar) if (sumber[k].link && !urlAman(sumber[k].link)) throw new Error('Tautan ' + DOK_PENDEK[k] + ' harus diawali http:// atau https://.');
-  const panel = daftar.some(k => sumber[k].file) ? buatPanelUpload($('#dokList'), 'afterend') : PANEL_KOSONG;
+  const ank = jangkar || { el: $('#dokList'), pos: 'afterend' };
+  const panel = daftar.some(k => sumber[k].file) ? buatPanelUpload(ank.el, ank.pos) : PANEL_KOSONG;
   panel.init(daftar.map(k => ({ key: k, label: DOK_PENDEK[k], file: sumber[k].file || null })));
   state.uploading = true;
   try {
@@ -4115,6 +4142,7 @@ function resetForm() {
   $('#panelForm').classList.remove('editing');
   $('#btnKirim').textContent = 'Kirim pengajuan';
   $('#fileSection').style.display = '';
+  $('#fileBadge').textContent = 'Wajib KAK & HPS (Maks. 10 MB per berkas)';
   $('#badgeKategoriPenyedia').style.display = 'none';
   sinkronLain('fPenyedia', 'fPenyediaLain'); sinkronLain('fJenis', 'fJenisLain');
   bersihSemuaErr();
@@ -4147,7 +4175,10 @@ function mulaiEdit(id) {
   fPagu.value = p.Pagu_Anggaran ? Number(p.Pagu_Anggaran).toLocaleString('id-ID') : '';
   $('#panelForm').classList.add('editing');
   $('#btnKirim').textContent = 'Kirim ulang revisi';
-  $('#fileSection').style.display = 'none';
+  // Berkas boleh diganti sekalian saat perbaikan (opsional: kosongkan jika tidak diganti)
+  $('#pickList').innerHTML = Object.keys(JENIS_DOK).map(k => '<div class="col-lg-6">' + pickerHtml(k, 'f', p.Dok[k]) + '</div>').join('');
+  $('#fileBadge').textContent = 'Opsional: isi hanya jika ingin mengganti (Maks. 10 MB per berkas)';
+  $('#fileSection').style.display = '';
   $('#panelForm').style.display = '';
   if (isAdmin(state.role)) cekPenyedia(p.Calon_Penyedia);
   $('#panelForm').scrollIntoView({ behavior: 'smooth' });
@@ -4225,7 +4256,7 @@ $('#formPengajuan').addEventListener('submit', e => { e.preventDefault(); kirimF
 
 async function kirimForm(konfirmasi) {
   const baru = !state.editingId;
-  const sumber = baru ? sumberDok($('#fileSection')) : {};
+  const sumber = sumberDok($('#fileSection')); // baru: wajib KAK & HPS; edit/perbaikan: opsional
   if (!validasiForm(baru, sumber)) return;
   for (const k of Object.keys(sumber)) {
     if (sumber[k].link && !urlAman(sumber[k].link)) { toast('Tautan ' + DOK_PENDEK[k] + ' harus diawali http:// atau https://.', 'warning'); return; }
@@ -4277,6 +4308,11 @@ async function kirimForm(konfirmasi) {
       await new Promise(r => setTimeout(r, 700));
       toast('Pengajuan ' + res.id + ' dan dokumen berhasil dikirim.', 'success');
     } else {
+      // Perbaikan: jika OPD memilih berkas/tautan baru, simpan dulu. Jika gagal, pengajuan belum dikirim ulang.
+      if (Object.keys(sumber).length) {
+        await simpanDokumen(state.editingId, sumber, btn, { el: btn.parentElement, pos: 'beforebegin' });
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Mengirim ulang pengajuan';
+      }
       res = await call('revisiPengajuan', state.editingId, d, !!konfirmasi);
       if (!res.ok) { toast(res.message, 'danger'); return; }
       toast(res.message, 'success');
@@ -4337,13 +4373,14 @@ $('#btnDokUnggah').addEventListener('click', async () => {
   finally { busy(btn, false); }
 });
 
-function renderItemAksi(tampil) {
+function renderItemAksi(tampil, tahap1) {
   const box = $('#aksiItems');
   if (!tampil) { box.innerHTML = ''; box.style.display = 'none'; return; }
   box.style.display = '';
   // Fitur 5: Tanpa link katalog
   // Calon penyedia hanya dinilai Admin (Tahap 1); Pokja hanya memeriksa dokumen (KAK, HPS, Formulir)
-  box.innerHTML = Object.keys(ITEM_TOLAK).filter(k => k !== 'penyedia').map(k =>
+  // Perbaikan Tahap 1 (Admin) boleh menandai penyedia & link katalog; Tahap 2 (Pokja) hanya dokumen
+  box.innerHTML = Object.keys(ITEM_TOLAK).filter(k => tahap1 || (k !== 'penyedia' && k !== 'link')).map(k =>
     '<div class="item-row"><div class="form-check"><input class="form-check-input" type="checkbox" id="it-' + k + '" data-item="' + k + '"><label class="form-check-label" for="it-' + k + '">' + esc(ITEM_TOLAK[k]) + '</label></div>' +
     '<textarea class="form-control item-alasan" id="ia-' + k + '" rows="2" style="display:none" placeholder="Catatan/alasan perbaikan..."></textarea></div>').join('');
 }
@@ -4373,16 +4410,18 @@ async function bukaAksi(id, statusBaru, customJudul) {
   const isTolak = /tolak/i.test(statusBaru);
   const isRevisi = /revisi/i.test(statusBaru);
   const delegasi = statusBaru === 'Menunggu Verifikasi Tahap 2';
+  const perbaikiT1 = statusBaru === 'Revisi'; // Admin meminta OPD memperbaiki pengajuan pada Tahap 1
 
   state.konfirmasiAksi = { id, status: statusBaru };
   $('#aksiJudul').textContent = customJudul || statusBaru;
   $('#aksiInfo').innerHTML = '<div class="fw-bold">' + esc(p.Nama_Paket) + '</div><div class="small-note text-muted">Penyedia: ' + esc(p.Calon_Penyedia) + ' &bull; HPS: ' + rp(p.Nilai_HPS) + '</div>';
-  $('#aksiLabel').textContent = tolakPenyedia ? 'Alasan Penolakan Penyedia (wajib)' : (isRevisi || isTolak) ? 'Catatan / Alasan' : 'Catatan (Opsional)';
+  $('#aksiLabel').textContent = tolakPenyedia ? 'Alasan Penolakan Penyedia (wajib)' : perbaikiT1 ? 'Catatan Perbaikan (wajib diisi, atau centang item di bawah)' : (isRevisi || isTolak) ? 'Catatan / Alasan' : 'Catatan (Opsional)';
   $('#aksiCatatan').value = '';
-  $('#aksiHint').textContent = tolakPenyedia ? 'Alasan ini akan dilihat OPD, lalu OPD dapat memilih penyedia pengganti.' : '';
+  $('#aksiHint').textContent = tolakPenyedia ? 'Alasan ini akan dilihat OPD, lalu OPD dapat memilih penyedia pengganti.'
+    : perbaikiT1 ? 'OPD dapat mengganti penyedia, link katalog, data paket, maupun berkas, lalu mengajukan kembali ke Verifikasi Tahap 1.' : '';
 
   // Penolakan penyedia cukup dengan alasan; item dokumen hanya untuk revisi / penolakan dokumen
-  renderItemAksi((isRevisi || isTolak) && !tolakPenyedia);
+  renderItemAksi((isRevisi || isTolak) && !tolakPenyedia, perbaikiT1);
 
   // Delegasi ke Pokja hanya saat Admin meloloskan Tahap 1
   $('#aksiPokjaWrap').style.display = delegasi ? '' : 'none';
@@ -4394,6 +4433,7 @@ async function bukaAksi(id, statusBaru, customJudul) {
   ok.className = 'btn ' + (isTolak ? 'btn-no' : isRevisi ? 'btn-warn' : 'btn-ok');
   ok.textContent = tolakPenyedia ? 'Konfirmasi Tolak Penyedia'
                  : isTolak ? 'Konfirmasi Penolakan'
+                 : perbaikiT1 ? 'Kirim Permintaan Perbaikan'
                  : isRevisi ? 'Kirim Permintaan Revisi'
                  : delegasi ? 'Setujui & Delegasikan ke Pokja'
                  : 'Setujui Pengajuan';
@@ -4433,6 +4473,7 @@ $('#btnAksiOk').addEventListener('click', async () => {
   const perluPokja = k.delegasiSaja || k.status === 'Menunggu Verifikasi Tahap 2';
   const pokja = perluPokja ? $('#aksiPokja').value : '';
   if (perluPokja && !pokja) { toast('Pilih Pokja yang akan memverifikasi dokumen.', 'warning'); $('#aksiPokja').focus(); return; }
+  if (k.status === 'Revisi' && !catatan && !Object.keys(items).length) { toast('Isi catatan perbaikan atau centang item yang perlu diperbaiki agar OPD tahu apa yang harus diubah.', 'warning'); $('#aksiCatatan').focus(); return; }
   if (k.status === 'Penyedia Ditolak' && !catatan) { toast('Isi alasan penolakan penyedia agar OPD tahu yang perlu diganti.', 'warning'); $('#aksiCatatan').focus(); return; }
   const btn = $('#btnAksiOk'); busy(btn, true, 'Menyimpan');
   try {
