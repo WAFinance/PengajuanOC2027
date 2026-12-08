@@ -371,6 +371,48 @@
     .opd-stats-sub { font-size: .8rem; color: var(--muted); }
     .opd-content { padding: 1.2rem; background: var(--bg2); border-top: 1px solid var(--line); }
 
+    /* ---------- Rekap & Review Link Katalog Penyedia (Admin) ---------- */
+    .rk-kpi { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .75rem; margin-bottom: 1rem; }
+    .rk-kpi > div { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: .8rem 1rem; }
+    .rk-kpi b { display: block; font-size: 1.45rem; font-weight: 800; line-height: 1.1; }
+    .rk-kpi span { font-size: .76rem; color: var(--muted); font-weight: 600; }
+    .rk-kpi .g b { color: var(--green); } .rk-kpi .r b { color: var(--red); } .rk-kpi .a b { color: var(--accent-text); }
+    .rk-jenis { display: flex; align-items: center; gap: .5rem; font-weight: 800; font-size: .88rem; margin: 1rem 0 .1rem; color: var(--text); }
+    .rk-jenis:first-child { margin-top: 0; }
+    .rk-jenis i { color: var(--accent-text); }
+    .rk-jenis .n { font-weight: 600; font-size: .75rem; color: var(--muted); }
+    .rk-row .rk-top { display: flex; align-items: flex-start; justify-content: space-between; gap: .75rem; }
+    .rk-row .rk-link { min-width: 0; font-size: .84rem; word-break: break-all; }
+    .rk-row .rk-link a { color: var(--blue); font-weight: 600; text-decoration: none; }
+    .rk-row .rk-link a:hover { text-decoration: underline; }
+    .rk-row .rk-link.kosong { color: var(--red); font-weight: 700; }
+    .rk-opd { font-size: .76rem; color: var(--muted); margin-top: .35rem; }
+    .rk-chips { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .6rem; align-items: center; }
+    .rk-chips .sep { width: 1px; height: 1.1rem; background: var(--line2); margin: 0 .25rem; }
+    .rk-c { font-size: .72rem; font-weight: 700; border-radius: 6px; padding: .16rem .5rem; display: inline-flex; align-items: center; gap: .3rem; border: 1px solid transparent; }
+    .rk-c.ok { background: rgba(52,211,153,.14); color: var(--green); border-color: rgba(52,211,153,.28); }
+    .rk-c.no { background: rgba(248,113,113,.14); color: var(--red); border-color: rgba(248,113,113,.3); }
+    .rk-c.bl { background: var(--hover); color: var(--muted); border-color: var(--line2); }
+    .rk-st { font-size: .72rem; font-weight: 700; border-radius: 999px; padding: .15rem .6rem; white-space: nowrap; }
+    .rk-st.belum { background: var(--hover); color: var(--muted); border: 1px solid var(--line2); }
+    .rk-st.sebagian { background: rgba(var(--accent-rgb),.14); color: var(--accent-text); border: 1px solid rgba(var(--accent-rgb),.3); }
+    .rk-st.selesai { background: rgba(52,211,153,.14); color: var(--green); border: 1px solid rgba(52,211,153,.28); }
+    .rk-st.tidak { background: rgba(248,113,113,.14); color: var(--red); border: 1px solid rgba(248,113,113,.3); }
+    .rk-linkbox { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .7rem .9rem; border: 1px solid var(--line); border-radius: 10px; background: var(--card2); font-size: .84rem; word-break: break-all; }
+    .rk-gh { display: flex; align-items: center; gap: .5rem; font-weight: 800; font-size: .9rem; margin: 1.1rem 0 .4rem; padding-bottom: .35rem; border-bottom: 1px solid var(--line); }
+    .rk-gh i { color: var(--accent-text); }
+    .rk-ir { padding: .65rem 0; border-bottom: 1px dashed var(--line); }
+    .rk-ir:last-child { border-bottom: 0; }
+    .rk-il { font-weight: 700; font-size: .86rem; margin-bottom: .4rem; }
+    .rk-seg { position: relative; display: inline-flex; border: 1px solid var(--line2); border-radius: 9px; overflow: hidden; background: var(--card); }
+    .rk-seg input { position: absolute; opacity: 0; pointer-events: none; }
+    .rk-seg label { margin: 0; padding: .4rem .85rem; font-size: .78rem; font-weight: 700; color: var(--muted); cursor: pointer; display: inline-flex; align-items: center; gap: .35rem; }
+    .rk-seg label + input + label { border-left: 1px solid var(--line2); }
+    .rk-seg input:checked + label.s-ok { background: rgba(52,211,153,.2); color: var(--green); }
+    .rk-seg input:checked + label.s-no { background: rgba(248,113,113,.2); color: var(--red); }
+    .rk-seg input:checked + label.s-bl { background: var(--hover); color: var(--text); }
+    .rk-seg input:focus-visible + label { outline: 3px solid rgba(var(--accent-rgb),.45); outline-offset: -3px; }
+
     /* ---------- Kartu Pengajuan Modern ---------- */
     .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 1.25rem; }
     .pcard { display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden;
@@ -826,6 +868,27 @@
       </div>
     </div>
 
+    <!-- Pane: Rekap & Review Link Katalog Penyedia (Admin) -->
+    <div id="paneKatalog" style="display:none">
+      <div class="small-note mb-3">Rekap link katalog penyedia yang diisi OPD pada pengajuan, dikelompokkan per Penyedia dan Jenis Tenaga Alih Daya. Klik <b>Review</b> pada tiap link untuk menilai indikator <b>Harga</b> (Komponen Upah, Seragam, Fee Management) dan <b>Detail Produk</b> (Spesifikasi Personil, Spesifikasi Layanan). Pengajuan yang ditolak tidak ditampilkan.</div>
+      <div class="rk-kpi" id="rkKpi"></div>
+      <div class="tools">
+        <div class="search"><i class="bi bi-search"></i><input id="rkCari" placeholder="Cari penyedia, jenis, OPD, paket, atau link"></div>
+        <div class="d-flex flex-wrap gap-2">
+          <select class="form-select form-select-sm" id="rkJenis" aria-label="Filter jenis tenaga"><option value="">Semua jenis</option></select>
+          <select class="form-select form-select-sm" id="rkStatus" aria-label="Filter status review">
+            <option value="">Semua status review</option><option value="belum">Belum direview</option><option value="sebagian">Review sebagian</option>
+            <option value="selesai">Review lengkap</option><option value="tidak">Ada yang tidak sesuai</option><option value="kosong">Link belum diisi OPD</option>
+          </select>
+          <button type="button" class="btn btn-line btn-sm" data-rk-semua="1">Buka semua</button>
+          <button type="button" class="btn btn-line btn-sm" data-rk-semua="0">Tutup semua</button>
+          <button type="button" class="btn btn-line btn-sm" id="rkMuat" title="Muat ulang data"><i class="bi bi-arrow-clockwise me-1"></i>Muat ulang</button>
+          <button type="button" class="btn btn-line btn-sm" id="rkExport" title="Unduh rekap review katalog"><i class="bi bi-filetype-csv me-1"></i> Export CSV</button>
+        </div>
+      </div>
+      <div id="rkList"></div>
+    </div>
+
     <!-- Pane: List Pokja (Admin) -->
     <div id="panePokja" style="display:none">
       <div class="small-note mb-3">Daftar Pokja beserta paket yang didelegasikan. Klik nama Pokja untuk membuka atau menutup rincian paket.</div>
@@ -1125,6 +1188,26 @@
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
       <div class="modal-body" id="dpBody"></div>
+    </div>
+  </div>
+</div>
+
+<!-- =============================== MODAL REVIEW LINK KATALOG =============================== -->
+<div class="modal fade" id="modalReviewKat" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div><h5 class="modal-title" id="rkJudul"></h5><div class="small-note" id="rkSub"></div></div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body" id="rkBody"></div>
+      <div class="modal-footer justify-content-between">
+        <button type="button" class="btn btn-line btn-sm" id="rkSemuaOk"><i class="bi bi-check2-all me-1"></i>Tandai semua sesuai</button>
+        <div class="d-flex gap-2">
+          <button type="button" class="btn btn-line" data-bs-dismiss="modal">Batal</button>
+          <button type="button" class="btn btn-main" id="rkSimpan">Simpan Review</button>
+        </div>
+      </div>
     </div>
   </div>
 </div>
@@ -2320,6 +2403,44 @@ const api = async (fn, ...args) => {
       return { ok: false, message: 'Format dokumen tidak dikenali.' };
     }
 
+    /* ---- REKAP & REVIEW LINK KATALOG PENYEDIA (koleksi review_katalog) ---- */
+    case 'getRekapKatalog': {
+      if (!isAdmin(state.role)) return { ok: false, message: 'Hanya Admin yang dapat membuka review katalog.' };
+      const [snapP, snapR] = await Promise.all([
+        fbDb.collection('pengajuan').get(),
+        fbDb.collection('review_katalog').get()
+      ]);
+      const items = [];
+      snapP.docs.forEach(d => {
+        const p = d.data();
+        if (p.status === 'Ditolak' || p.status === 'Penyedia Ditolak') return;
+        items.push({ id: d.id, penyedia: p.calon_penyedia || '', jenis: p.jenis_tenaga_alih_daya || '', link: p.link_katalog || '',
+          opd: p.opd_pengaju || '', paket: p.nama_paket || '', status: p.status || '' });
+      });
+      const reviews = {};
+      snapR.docs.forEach(d => {
+        const x = d.data();
+        reviews[d.id] = { ind: x.ind || {}, oleh: x.direview_oleh || '', pada: x.direview_pada && x.direview_pada.toMillis ? x.direview_pada.toMillis() : null };
+      });
+      return { ok: true, items, reviews };
+    }
+    case 'simpanReviewKatalog': {
+      const [penyedia, jenis, link, ind] = args;
+      if (!isAdmin(state.role)) return { ok: false, message: 'Hanya Admin yang dapat menyimpan review.' };
+      if (!String(link || '').trim()) return { ok: false, message: 'Link katalog kosong, tidak dapat direview.' };
+      const bersih = {};
+      RK_KEYS.forEach(k => {
+        const x = (ind && ind[k]) || {};
+        bersih[k] = { s: (x.s === 'sesuai' || x.s === 'tidak') ? x.s : '', c: String(x.c || '').trim().slice(0, 300) };
+      });
+      await fbDb.collection('review_katalog').doc(rkKey(penyedia, jenis, link)).set({
+        penyedia: String(penyedia), jenis: String(jenis), link: String(link).trim(), ind: bersih,
+        direview_oleh: state.username || '',
+        direview_pada: firebase.firestore.FieldValue.serverTimestamp()
+      });
+      return { ok: true, message: 'Review katalog disimpan.', review: { ind: bersih, oleh: state.username || '', pada: Date.now() } };
+    }
+
     default:
       throw new Error('Fungsi ' + fn + ' belum diimplementasikan.');
   }
@@ -2340,7 +2461,7 @@ function keluar(pesan) {
   store.removeItem('lookup_sinkron');
   try { fbAuth.signOut(); } catch (e) {}
   if (state.klarSub) { try { state.klarSub(); } catch (e) {} state.klarSub = null; }
-  Object.assign(state, { username: null, role: null, email: null, ringkasan: null, dash: null, tab: 'dashboard', list: [], total: 0, penyedia: null, akun: null, satker: '', editingId: null, filter: '', cari: '', notif: [] });
+  Object.assign(state, { username: null, role: null, email: null, ringkasan: null, dash: null, tab: 'dashboard', list: [], total: 0, penyedia: null, katalog: null, akun: null, satker: '', editingId: null, filter: '', cari: '', notif: [] });
   document.querySelectorAll('.modal.show').forEach(m => bootstrap.Modal.getOrCreateInstance(m).hide());
   tampil('loginView');
   tampilFormMasuk('login');
@@ -2976,6 +3097,7 @@ function renderSide() {
   } else if (admin) {
     h += L('tab:pengajuan', 'bi-grid-1x2-fill', 'Pengajuan per OPD', state.tab === 'pengajuan') +
          L('tab:penyedia', 'bi-bar-chart-steps', 'Akumulasi Penyedia', state.tab === 'penyedia') +
+         L('tab:katalog', 'bi-clipboard2-check', 'Review Katalog', state.tab === 'katalog') +
          L('tab:pokja', 'bi-people', 'List Pokja', state.tab === 'pokja') +
          L('tab:akun', 'bi-person-gear', 'Kelola Pengguna', state.tab === 'akun', '', menunggu || '') +
          L('tab:atur', 'bi-calendar-range', 'Periode Pengajuan', state.tab === 'atur');
@@ -2989,6 +3111,7 @@ function renderSide() {
 
 const JUDUL_TAB = {
   penyedia: ['bi-bar-chart-steps', 'Akumulasi Penyedia (UMKK & Non UMKK)'],
+  katalog: ['bi-clipboard2-check', 'Rekap & Review Katalog Penyedia'],
   pokja: ['bi-people', 'List Pokja'],
   akun: ['bi-person-gear', 'Kelola Pengguna'],
   atur: ['bi-calendar-range', 'Periode Pengajuan OPD']
@@ -2997,11 +3120,11 @@ function renderTab() {
   const admin = isAdmin(state.role);
   const pokja = isPokja(state.role);
   let t = state.tab || 'dashboard';
-  const valid = admin ? ['dashboard', 'pengajuan', 'penyedia', 'pokja', 'akun', 'atur'] : ['dashboard', 'pengajuan'];
+  const valid = admin ? ['dashboard', 'pengajuan', 'penyedia', 'katalog', 'pokja', 'akun', 'atur'] : ['dashboard', 'pengajuan'];
   if (valid.indexOf(t) < 0) t = 'pengajuan';
   state.tab = t;
   renderSide();
-  const pane = { paneDash: t === 'dashboard', paneList: t === 'pengajuan', panePen: admin && t === 'penyedia', panePokja: admin && t === 'pokja', paneAkun: admin && t === 'akun', paneAtur: admin && t === 'atur' };
+  const pane = { paneDash: t === 'dashboard', paneList: t === 'pengajuan', panePen: admin && t === 'penyedia', paneKatalog: admin && t === 'katalog', panePokja: admin && t === 'pokja', paneAkun: admin && t === 'akun', paneAtur: admin && t === 'atur' };
   Object.keys(pane).forEach(k => { $('#' + k).style.display = pane[k] ? '' : 'none'; });
   // Hero (ringkasan atas) hanya tampil di Dashboard
   const hero = document.querySelector('.hero'); if (hero) hero.style.display = t === 'dashboard' ? '' : 'none';
@@ -3023,6 +3146,7 @@ function setTab(k) {
   state.tab = k; state.sideAktif = '';
   renderTab();
   if (k === 'penyedia') muatPenyedia();
+  if (k === 'katalog') muatKatalog();
   if (k === 'akun') muatAkun();
   if (k === 'atur') muatPeriode();
   if (k === 'pokja') renderPokja();
@@ -3195,6 +3319,234 @@ function renderPokja() {
       '<div class="opd-content" style="display:' + (buka ? '' : 'none') + '">' + detail + '</div></div>';
   }).join('');
 }
+
+/* =====================================================================
+ *  REKAP & REVIEW LINK KATALOG PENYEDIA (Admin)
+ *  Penyedia -> Jenis Tenaga Alih Daya -> Link katalog yang diisi OPD
+ * ===================================================================== */
+const RK_GRUP = [
+  { grup: 'Harga', ikon: 'bi-cash-coin', item: [['upah', 'Komponen Upah'], ['seragam', 'Seragam'], ['fee', 'Fee Management']] },
+  { grup: 'Detail Produk', ikon: 'bi-box-seam', item: [['personil', 'Spesifikasi Personil'], ['layanan', 'Spesifikasi Layanan']] }
+];
+const RK_KEYS = ['upah', 'seragam', 'fee', 'personil', 'layanan'];
+const RK_LABEL = { upah: 'Komponen Upah', seragam: 'Seragam', fee: 'Fee Management', personil: 'Spesifikasi Personil', layanan: 'Spesifikasi Layanan' };
+const RK_ST = { belum: 'Belum direview', sebagian: 'Review sebagian', selesai: 'Review lengkap', tidak: 'Ada tidak sesuai', kosong: 'Link belum diisi' };
+
+function rkHash(s) {
+  let a = 5381, b = 2166136261;
+  for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = ((a * 33) ^ c) >>> 0; b = Math.imul(b ^ c, 16777619) >>> 0; }
+  return a.toString(36) + b.toString(36);
+}
+const rkNorm = s => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
+const rkLinkNorm = s => rkNorm(s).replace(/\/+$/, '');
+function rkKey(penyedia, jenis, link) { return 'rk_' + rkHash(rkNorm(penyedia) + '|' + rkNorm(jenis) + '|' + rkLinkNorm(link)); }
+
+// Susun data: penyedia -> jenis -> link (unik), lengkap dengan status review
+function rkBangun() {
+  const d = state.katalog; state.rkIdx = {};
+  if (!d) return [];
+  const peta = {};
+  d.items.forEach(p => {
+    const pn = String(p.penyedia || '').trim() || '(Tanpa penyedia)';
+    const jn = String(p.jenis || '').trim() || '(Tanpa jenis)';
+    const lk = String(p.link || '').trim();
+    const P = peta[pn] = peta[pn] || { nama: pn, jenis: {} };
+    const J = P.jenis[jn] = P.jenis[jn] || { nama: jn, links: {} };
+    const lkId = lk ? rkLinkNorm(lk) : '__kosong__';
+    const L = J.links[lkId] = J.links[lkId] || { link: lk, key: lk ? rkKey(pn, jn, lk) : '', penyedia: pn, jenis: jn, pengisi: [] };
+    L.pengisi.push({ opd: p.opd, paket: p.paket });
+  });
+  return Object.values(peta).map(P => ({
+    nama: P.nama,
+    jenis: Object.values(P.jenis).map(J => ({
+      nama: J.nama,
+      links: Object.values(J.links).map(L => {
+        const rev = L.key ? (d.reviews[L.key] || null) : null;
+        const ind = (rev && rev.ind) || {};
+        const n = RK_KEYS.filter(k => ind[k] && ind[k].s).length;
+        const tidak = RK_KEYS.filter(k => ind[k] && ind[k].s === 'tidak').length;
+        L.rev = rev; L.n = n; L.tidak = tidak;
+        L.st = !L.link ? 'kosong' : (n === 0 ? 'belum' : (n < RK_KEYS.length ? 'sebagian' : 'selesai'));
+        if (L.key) state.rkIdx[L.key] = L;
+        return L;
+      }).sort((a, b) => (a.link ? 0 : 1) - (b.link ? 0 : 1) || a.link.localeCompare(b.link))
+    })).sort((a, b) => a.nama.localeCompare(b.nama))
+  })).sort((a, b) => a.nama.localeCompare(b.nama));
+}
+
+const rkChip = (k, rev) => {
+  const x = rev && rev.ind && rev.ind[k], s = (x && x.s) || '';
+  const cls = s === 'sesuai' ? 'ok' : s === 'tidak' ? 'no' : 'bl';
+  const ic = s === 'sesuai' ? 'bi-check-circle-fill' : s === 'tidak' ? 'bi-x-circle-fill' : 'bi-dash-circle';
+  const tt = RK_LABEL[k] + ': ' + (s === 'sesuai' ? 'Sesuai' : s === 'tidak' ? 'Tidak sesuai' : 'Belum direview') + (x && x.c ? ' - ' + x.c : '');
+  return '<span class="rk-c ' + cls + '" title="' + esc(tt) + '"><i class="bi ' + ic + '"></i>' + esc(RK_LABEL[k]) + '</span>';
+};
+const rkTgl = ms => ms ? new Date(ms).toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+
+function rkRender() {
+  const box = $('#rkList'); if (!box) return;
+  if (!state.katalog) { box.innerHTML = '<div class="empty"><i class="bi bi-hourglass"></i>Memuat data katalog...</div>'; return; }
+  const semua = rkBangun();
+
+  // Ringkasan (seluruh data, tanpa filter)
+  const ent = []; semua.forEach(P => P.jenis.forEach(J => J.links.forEach(L => ent.push(L))));
+  const adaLink = ent.filter(L => L.link);
+  const kpi = (cls, n, t) => '<div class="' + cls + '"><b>' + n + '</b><span>' + t + '</span></div>';
+  $('#rkKpi').innerHTML = kpi('', semua.length, 'Penyedia') + kpi('', adaLink.length, 'Link katalog unik') +
+    kpi('g', adaLink.filter(L => L.st === 'selesai').length, 'Review lengkap') +
+    kpi('a', adaLink.filter(L => L.st === 'belum' || L.st === 'sebagian').length, 'Perlu direview') +
+    kpi('r', adaLink.filter(L => L.tidak > 0).length, 'Ada tidak sesuai') +
+    kpi('r', ent.length - adaLink.length, 'Link belum diisi OPD');
+
+  // Isi filter jenis (pertahankan pilihan)
+  const selJ = $('#rkJenis'), pilih = selJ.value;
+  const namaJenis = Array.from(new Set(ent.map(L => L.jenis))).sort((a, b) => a.localeCompare(b));
+  selJ.innerHTML = '<option value="">Semua jenis</option>' + namaJenis.map(j => '<option value="' + esc(j) + '">' + esc(j) + '</option>').join('');
+  selJ.value = namaJenis.indexOf(pilih) >= 0 ? pilih : '';
+
+  const q = ($('#rkCari').value || '').trim().toLowerCase(), fj = selJ.value, fs = $('#rkStatus').value;
+  const lolos = (P, J, L) => {
+    if (fj && J.nama !== fj) return false;
+    if (fs && !(fs === 'tidak' ? L.tidak > 0 : L.st === fs)) return false;
+    if (!q) return true;
+    return (P.nama + ' ' + J.nama + ' ' + L.link + ' ' + L.pengisi.map(x => x.opd + ' ' + x.paket).join(' ')).toLowerCase().includes(q);
+  };
+  const rows = semua.map(P => {
+    const jenis = P.jenis.map(J => ({ nama: J.nama, links: J.links.filter(L => lolos(P, J, L)) })).filter(J => J.links.length);
+    return jenis.length ? { nama: P.nama, jenis } : null;
+  }).filter(Boolean);
+  if (!rows.length) {
+    box.innerHTML = '<div class="empty"><i class="bi bi-clipboard2-x"></i>' + (semua.length ? 'Tidak ada data yang cocok dengan filter.' : 'Belum ada link katalog dari pengajuan OPD.') + '</div>';
+    return;
+  }
+  const filterAktif = !!(q || fj || fs);
+  box.innerHTML = rows.map(P => {
+    const id = 'rkp_' + rkHash(P.nama);
+    const buka = filterAktif || state.expandedOpd[id] === true;
+    const lks = []; P.jenis.forEach(J => J.links.forEach(L => lks.push(L)));
+    const bAda = lks.filter(L => L.link);
+    const perlu = bAda.filter(L => L.st === 'belum' || L.st === 'sebagian').length;
+    const selesai = bAda.filter(L => L.st === 'selesai').length;
+    const tidak = bAda.filter(L => L.tidak > 0).length;
+    const detail = P.jenis.map(J =>
+      '<div class="rk-jenis"><i class="bi bi-person-workspace"></i>' + esc(J.nama) + '<span class="n">&bull; ' + J.links.length + ' link</span></div>' +
+      J.links.map(L => {
+        const opd = L.pengisi.map(x => esc(x.opd) + (x.paket ? ' <span class="text-body-tertiary">(' + esc(x.paket) + ')</span>' : '')).join(', ');
+        if (!L.link) return '<div class="dp-item rk-row"><div class="rk-top"><div class="rk-link kosong"><i class="bi bi-exclamation-triangle me-1"></i>Link katalog belum diisi OPD</div><span class="rk-st belum">' + RK_ST.kosong + '</span></div><div class="rk-opd">Pengajuan: ' + opd + '</div></div>';
+        const stKey = L.tidak > 0 ? 'tidak' : L.st;
+        const stTxt = L.st === 'sebagian' ? 'Review ' + L.n + '/' + RK_KEYS.length : (L.tidak > 0 ? RK_ST.tidak : RK_ST[L.st]);
+        const chips = RK_GRUP.map(g => g.item.map(it => rkChip(it[0], L.rev)).join('')).join('<span class="sep"></span>');
+        const oleh = L.rev && L.rev.oleh ? '<div class="rk-opd">Direview oleh <b>' + esc(L.rev.oleh) + '</b>' + (L.rev.pada ? ' &bull; ' + rkTgl(L.rev.pada) : '') + '</div>' : '';
+        return '<div class="dp-item rk-row"><div class="rk-top"><div class="rk-link"><i class="bi bi-link-45deg me-1"></i>' +
+          (urlAman(L.link) ? '<a href="' + esc(L.link) + '" target="_blank" rel="noopener noreferrer">' + esc(L.link) + '</a>' : esc(L.link) + ' <span class="text-danger">(tautan tidak valid)</span>') +
+          '</div><div class="d-flex align-items-center gap-2 flex-shrink-0"><span class="rk-st ' + stKey + '">' + stTxt + '</span>' +
+          '<button type="button" class="btn btn-sm btn-main" data-rk-review="' + esc(L.key) + '"><i class="bi bi-clipboard2-check me-1"></i>' + (L.n ? 'Ubah' : 'Review') + '</button></div></div>' +
+          '<div class="rk-opd">Diisi oleh: ' + opd + '</div><div class="rk-chips">' + chips + '</div>' + oleh + '</div>';
+      }).join('')).join('');
+    return '<div class="opd-group-card" id="' + id + '"><div class="opd-header" data-toggle-opd="' + id + '">' +
+      '<div class="opd-title-wrap"><div class="opd-badge-avatar">' + esc(inisial(P.nama)) + '</div><div><div class="opd-name">' + esc(P.nama) + '</div>' +
+      '<div class="opd-stats-sub">' + P.jenis.length + ' jenis &bull; <b>' + bAda.length + ' link</b> katalog &bull; ' + selesai + ' review lengkap</div></div></div>' +
+      '<div class="d-flex align-items-center gap-2 flex-wrap justify-content-end">' +
+      (perlu ? '<span class="badge bg-warning-subtle text-warning border border-warning-subtle">' + perlu + ' perlu direview</span>' : '') +
+      (tidak ? '<span class="badge bg-danger-subtle text-danger border border-danger-subtle">' + tidak + ' tidak sesuai</span>' : '') +
+      '<i class="bi bi-chevron-' + (buka ? 'up' : 'down') + ' ms-2 text-muted opd-chevron"></i></div></div>' +
+      '<div class="opd-content" style="display:' + (buka ? '' : 'none') + '">' + detail + '</div></div>';
+  }).join('');
+}
+
+async function muatKatalog() {
+  if (state.rkMemuat || !isAdmin(state.role)) return;
+  state.rkMemuat = true;
+  if (!state.katalog) rkRender();
+  try {
+    const r = await call('getRekapKatalog');
+    if (r && r.ok === false) toast(r.message || 'Gagal memuat data katalog.', 'danger'); else state.katalog = r;
+  } catch (e) {
+    const m = e && e.code === 'permission-denied' ? 'Akses koleksi review_katalog ditolak. Periksa Firestore Rules.' : '';
+    gagal(m ? { message: m } : e);
+  }
+  state.rkMemuat = false;
+  rkRender();
+}
+
+// ---- Modal review ----
+function rkBuka(key) {
+  const L = state.rkIdx && state.rkIdx[key]; if (!L) return;
+  state.rkKey = key;
+  const ind = (L.rev && L.rev.ind) || {};
+  $('#rkJudul').textContent = L.penyedia;
+  $('#rkSub').textContent = 'Jenis: ' + L.jenis;
+  const opd = L.pengisi.map(x => esc(x.opd) + (x.paket ? ' (' + esc(x.paket) + ')' : '')).join(', ');
+  const radio = (k, v, teks, cls, ikon, on) =>
+    '<input type="radio" name="rk_' + k + '" id="rk_' + k + '_' + (v || 'bl') + '" value="' + v + '"' + (on ? ' checked' : '') + '><label for="rk_' + k + '_' + (v || 'bl') + '" class="' + cls + '"><i class="bi ' + ikon + '"></i>' + teks + '</label>';
+  $('#rkBody').innerHTML =
+    '<div class="rk-linkbox"><div><i class="bi bi-link-45deg me-1"></i>' + (urlAman(L.link) ? '<a href="' + esc(L.link) + '" target="_blank" rel="noopener noreferrer">' + esc(L.link) + '</a>' : esc(L.link)) + '</div>' +
+    (urlAman(L.link) ? '<a class="btn btn-sm btn-line flex-shrink-0" href="' + esc(L.link) + '" target="_blank" rel="noopener noreferrer"><i class="bi bi-box-arrow-up-right me-1"></i>Buka katalog</a>' : '') + '</div>' +
+    '<div class="small-note mt-2">Diisi oleh: ' + opd + '</div>' +
+    RK_GRUP.map(g => '<div class="rk-gh"><i class="bi ' + g.ikon + '"></i>' + g.grup + '</div>' +
+      g.item.map(it => {
+        const k = it[0], s = (ind[k] && ind[k].s) || '';
+        return '<div class="rk-ir"><div class="rk-il">' + esc(it[1]) + '</div><div class="rk-seg" role="radiogroup" aria-label="' + esc(it[1]) + '">' +
+          radio(k, 'sesuai', 'Sesuai', 's-ok', 'bi-check-circle', s === 'sesuai') +
+          radio(k, 'tidak', 'Tidak sesuai', 's-no', 'bi-x-circle', s === 'tidak') +
+          radio(k, '', 'Belum', 's-bl', 'bi-dash-circle', !s) + '</div>' +
+          '<input class="form-control form-control-sm mt-2" data-rk-cat="' + k + '" maxlength="300" placeholder="Catatan (opsional)" value="' + esc((ind[k] && ind[k].c) || '') + '"></div>';
+      }).join('')).join('') +
+    (L.rev && L.rev.oleh ? '<div class="small-note mt-3">Terakhir direview oleh <b>' + esc(L.rev.oleh) + '</b>' + (L.rev.pada ? ' pada ' + rkTgl(L.rev.pada) : '') + '</div>' : '');
+  bootstrap.Modal.getOrCreateInstance($('#modalReviewKat')).show();
+}
+
+async function rkSimpan() {
+  const L = state.rkIdx && state.rkIdx[state.rkKey]; if (!L) return;
+  const ind = {};
+  RK_KEYS.forEach(k => {
+    const r = document.querySelector('#rkBody input[name="rk_' + k + '"]:checked');
+    const c = document.querySelector('#rkBody [data-rk-cat="' + k + '"]');
+    ind[k] = { s: r ? r.value : '', c: c ? c.value : '' };
+  });
+  const btn = $('#rkSimpan'); busy(btn, true, 'Menyimpan');
+  try {
+    const r = await call('simpanReviewKatalog', L.penyedia, L.jenis, L.link, ind);
+    if (r && r.ok === false) { toast(r.message || 'Gagal menyimpan review.', 'danger'); }
+    else {
+      state.katalog.reviews[L.key] = r.review;
+      bootstrap.Modal.getOrCreateInstance($('#modalReviewKat')).hide();
+      toast(r.message || 'Review disimpan.', 'success');
+      rkRender();
+    }
+  } catch (e) {
+    gagal(e && e.code === 'permission-denied' ? { message: 'Akses koleksi review_katalog ditolak. Periksa Firestore Rules.' } : e);
+  }
+  busy(btn, false);
+}
+
+function rkExport() {
+  if (!state.katalog) return toast('Data katalog belum dimuat.', 'warning');
+  const kepala = ['Penyedia', 'Jenis Tenaga Alih Daya', 'Link Katalog', 'OPD Pengisi'].concat(
+    RK_KEYS.map(k => RK_LABEL[k]), ['Status Review', 'Catatan', 'Direview Oleh', 'Waktu Review']);
+  const baris = [];
+  rkBangun().forEach(P => P.jenis.forEach(J => J.links.forEach(L => {
+    const ind = (L.rev && L.rev.ind) || {};
+    const st = k => ind[k] && ind[k].s === 'sesuai' ? 'Sesuai' : ind[k] && ind[k].s === 'tidak' ? 'Tidak sesuai' : 'Belum';
+    const cat = RK_KEYS.filter(k => ind[k] && ind[k].c).map(k => RK_LABEL[k] + ': ' + ind[k].c).join(' | ');
+    baris.push([P.nama, J.nama, L.link || '(belum diisi)', Array.from(new Set(L.pengisi.map(x => x.opd))).join(', ')]
+      .concat(RK_KEYS.map(st), [L.tidak > 0 ? RK_ST.tidak : RK_ST[L.st], cat, (L.rev && L.rev.oleh) || '', L.rev && L.rev.pada ? tglCsv(L.rev.pada) : '']));
+  })));
+  unduhCsv('review-katalog-penyedia-' + tglCsv(Date.now()).slice(0, 10) + '.csv', [kepala].concat(baris));
+}
+
+['rkCari', 'rkJenis', 'rkStatus'].forEach(id => $('#' + id).addEventListener('input', rkRender));
+$('#rkMuat').addEventListener('click', () => muatKatalog());
+$('#rkExport').addEventListener('click', rkExport);
+$('#rkSimpan').addEventListener('click', rkSimpan);
+$('#rkSemuaOk').addEventListener('click', () => {
+  RK_KEYS.forEach(k => { const r = document.getElementById('rk_' + k + '_sesuai'); if (r) r.checked = true; });
+});
+document.addEventListener('click', e => {
+  const r = e.target.closest('[data-rk-review]'); if (r) return rkBuka(r.dataset.rkReview);
+  const s = e.target.closest('[data-rk-semua]');
+  if (s) { document.querySelectorAll('#rkList .opd-group-card').forEach(c => { state.expandedOpd[c.id] = s.dataset.rkSemua === '1'; }); rkRender(); }
+});
 
 /* ---- Periode pengajuan: muat, tampil, simpan ---- */
 const keInputWib = ms => { // ms -> 'YYYY-MM-DDTHH:mm' (WIB)
