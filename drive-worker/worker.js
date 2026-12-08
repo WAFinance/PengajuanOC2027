@@ -27,6 +27,9 @@ class HttpError extends Error {
 let tokenCache = { value: null, exp: 0 };
 let folderCache = null;
 let jwkCache = { keys: null, exp: 0 };
+// Cache profil per pengguna (uid -> {prof, exp}); mengurangi pembacaan Firestore pada tiap unduhan/unggahan
+const PROFIL_TTL_MS = 5 * 60 * 1000;
+const profilCache = new Map();
 
 /* ---------------------------- CORS & helper ---------------------------- */
 function corsInfo(request, env) {
@@ -116,6 +119,16 @@ function fsGet(env, token, path, mask) {
 // Sama seperti aplikasi (ambilProfil di index.html): cari dokumen dengan ID = uid dulu;
 // kalau tidak ada, cari dokumen users yang email-nya sama dengan email token.
 async function profilAktif(env, user) {
+  const now = Date.now();
+  const hit = profilCache.get(user.sub);
+  if (hit && hit.exp > now) return hit.prof;
+  const prof = await profilAktifBaca(env, user);
+  profilCache.set(user.sub, { prof, exp: now + PROFIL_TTL_MS });
+  if (profilCache.size > 2000) profilCache.clear();
+  return prof;
+}
+
+async function profilAktifBaca(env, user) {
   const mask = ['status', 'role', 'username'];
   let f = null;
 
@@ -163,6 +176,9 @@ function batasiLaju(kunci, maks, jendelaMs) {
   lajuMap.set(kunci, arr);
   if (lajuMap.size > 5000) lajuMap.clear();
 }
+
+const aksesCache = new Map(); // 'uid|pengajuanId' -> exp
+const AKSES_TTL_MS = 5 * 60 * 1000;
 
 const POLA_ID_PENGAJUAN = /^PGJ-(?:[A-Z0-9]{1,30}-)?\d{8}-\d{1,6}$/;
 
@@ -281,8 +297,14 @@ async function ambilBerkas(env, id, user, c) {
   // (hak baca ditentukan oleh Firestore Rules, bukan oleh Worker).
   let boleh = !!ap.uid && ap.uid === user.sub;
   if (!boleh && POLA_ID_PENGAJUAN.test(String(ap.pengajuanId || ''))) {
-    const r = await fsGet(env, user.jwt, 'pengajuan/' + encodeURIComponent(ap.pengajuanId), ['status']);
-    boleh = r.ok;
+    const kunci = user.sub + '|' + ap.pengajuanId;
+    const exp = aksesCache.get(kunci);
+    if (exp && exp > Date.now()) boleh = true;
+    else {
+      const r = await fsGet(env, user.jwt, 'pengajuan/' + encodeURIComponent(ap.pengajuanId), ['status']);
+      boleh = r.ok;
+      if (boleh) { aksesCache.set(kunci, Date.now() + AKSES_TTL_MS); if (aksesCache.size > 5000) aksesCache.clear(); }
+    }
   }
   if (!boleh) throw new HttpError(403, 'Anda tidak berhak membuka berkas ini.');
 
