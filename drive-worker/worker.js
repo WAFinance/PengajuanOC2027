@@ -112,12 +112,42 @@ function fsGet(env, token, path, mask) {
   return fetch(url, { headers: { Authorization: 'Bearer ' + token } });
 }
 
-// Pastikan akun terdaftar dan berstatus Aktif; mengembalikan peran dan username dari Firestore
+// Pastikan akun terdaftar dan berstatus Aktif; mengembalikan peran dan username dari Firestore.
+// Sama seperti aplikasi (ambilProfil di index.html): cari dokumen dengan ID = uid dulu;
+// kalau tidak ada, cari dokumen users yang email-nya sama dengan email token.
 async function profilAktif(env, user) {
-  const r = await fsGet(env, user.jwt, 'users/' + encodeURIComponent(user.sub), ['status', 'role', 'username']);
-  if (!r.ok) throw new HttpError(403, 'Profil akun tidak dapat diverifikasi.');
-  const j = await r.json().catch(() => ({}));
-  const f = j.fields || {};
+  const mask = ['status', 'role', 'username'];
+  let f = null;
+
+  const r = await fsGet(env, user.jwt, 'users/' + encodeURIComponent(user.sub), mask);
+  if (r.ok) {
+    f = ((await r.json().catch(() => ({}))).fields) || {};
+  } else {
+    console.error('Profil by uid gagal:', r.status, (await r.text().catch(() => '')).slice(0, 300));
+    const email = String(user.email || '').toLowerCase();
+    if (email) {
+      const q = await fetch(
+        'https://firestore.googleapis.com/v1/projects/' + encodeURIComponent(env.FIREBASE_PROJECT_ID) +
+        '/databases/(default)/documents:runQuery', {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + user.jwt, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ structuredQuery: {
+            from: [{ collectionId: 'users' }],
+            where: { fieldFilter: { field: { fieldPath: 'email' }, op: 'EQUAL', value: { stringValue: email } } },
+            select: { fields: mask.map(m => ({ fieldPath: m })) },
+            limit: 1
+          } })
+        });
+      if (q.ok) {
+        const arr = await q.json().catch(() => []);
+        const hit = Array.isArray(arr) && arr.find(x => x.document);
+        if (hit) f = hit.document.fields || {};
+      } else {
+        console.error('Profil by email gagal:', q.status, (await q.text().catch(() => '')).slice(0, 300));
+      }
+    }
+  }
+  if (!f) throw new HttpError(403, 'Profil akun tidak dapat diverifikasi.');
   const v = k => (f[k] && f[k].stringValue) || '';
   if (v('status') !== 'Aktif') throw new HttpError(403, 'Akun belum aktif.');
   return { role: v('role'), username: v('username') };
