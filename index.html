@@ -1431,7 +1431,7 @@ const pv = { win: null, dipakai: false };
 // Cara membuka berkas NON-PDF (Word/Excel) di tab baru. Chrome sendiri tidak bisa menampilkan Word/Excel, jadi:
 //   'drive'  = buka berkas ASLI lewat penampil Google Drive (tampilan asli; akun Google pengguna harus punya akses ke berkas tsb)
 //   'render' = dirender ulang oleh aplikasi ini (tidak butuh akses Drive, tetapi tampilan disederhanakan)
-const PRATINJAU_OFFICE = 'drive';
+const PRATINJAU_OFFICE = 'render';
 const PV_LIB = {
   mammoth: { url: 'https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js', sri: 'sha384-/cXAMbzovUIKbBERjPmR3SnPTh8siWr5lsvFYj1Uq4XP0yaJUZJmsh0YXyGv5P0y' },
   xlsx:    { url: 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js', sri: 'sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw' }
@@ -1454,14 +1454,14 @@ function pvUnduhLangsung(blob, nama) {
   setTimeout(() => URL.revokeObjectURL(u), 120000);
 }
 // Isi dokumen dirender dalam iframe tersandbox (tanpa skrip) agar isi berkas dari OPD tidak dapat menjalankan kode
-function pvHalaman(nama, isi, urlUnduh) {
+function pvHalaman(nama, isi, urlUnduh, urlDrive) {
   const inner = '<!doctype html><meta charset="utf-8"><style>body{font:14px/1.55 system-ui,Segoe UI,Arial,sans-serif;color:#111;background:#fff;margin:0;padding:24px 32px}' +
     'table{border-collapse:collapse;margin:.4rem 0 1.4rem}td,th{border:1px solid #cbd5e1;padding:4px 8px;vertical-align:top}img{max-width:100%}h2.sh{font-size:15px;margin:1.4rem 0 .3rem;color:#334155}</style>' + isi;
   return '<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(nama) + '</title>' +
     '<style>html,body{height:100%;margin:0}body{display:flex;flex-direction:column;background:#f1f5f9;font-family:system-ui,Segoe UI,Arial,sans-serif}' +
     'header{display:flex;align-items:center;gap:12px;padding:10px 16px;background:#0f172a;color:#fff;font-size:14px}header b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
-    'header a{color:#1b1202;background:#fbbf24;text-decoration:none;font-weight:700;padding:6px 14px;border-radius:8px}iframe{flex:1;border:0;background:#fff}</style></head><body>' +
-    '<header><b>' + esc(nama) + '</b><a href="' + urlUnduh + '" download="' + esc(nama) + '">Unduh</a></header>' +
+    'header a.s{background:transparent;color:#fff;border:1px solid #475569}header a{color:#1b1202;background:#fbbf24;text-decoration:none;font-weight:700;padding:6px 14px;border-radius:8px}iframe{flex:1;border:0;background:#fff}</style></head><body>' +
+    '<header><b>' + esc(nama) + '</b><a class="s" href="' + esc(urlDrive) + '" target="_blank" rel="noopener noreferrer">Tampilan asli (Google Drive)</a><a href="' + urlUnduh + '" download="' + esc(nama) + '">Unduh</a></header>' +
     '<iframe sandbox="" title="Pratinjau" srcdoc="' + esc(inner) + '"></iframe></body></html>';
 }
 async function bukaDariDrive(fileId, nama) {
@@ -1511,7 +1511,7 @@ async function bukaDariDrive(fileId, nama) {
   if (w.closed) return;
   const du = URL.createObjectURL(blob);
   setTimeout(() => URL.revokeObjectURL(du), 600000);
-  w.document.open(); w.document.write(pvHalaman(nama, isi, du)); w.document.close();
+  w.document.open(); w.document.write(pvHalaman(nama, isi, du, 'https://drive.google.com/file/d/' + encodeURIComponent(fileId) + '/view')); w.document.close();
   pv.dipakai = true;
 }
 
