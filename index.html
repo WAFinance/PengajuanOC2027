@@ -1424,29 +1424,87 @@ async function bersihkanDok(dokumen) {
   await Promise.all(Object.keys(dokumen || {}).map(k => hapusDariDrive(dokumen[k])));
 }
 
-// Buka berkas privat dari Drive lewat Worker (butuh login), PDF tampil di tab baru, lainnya diunduh
+// Buka berkas privat dari Drive lewat Worker (butuh login) sebagai PRATINJAU di TAB BARU Chrome, tanpa unduh.
+// Tab dibuka oleh unduh() saat tombol diklik (agar tidak diblokir popup), lalu diisi di sini setelah berkas siap.
+// PDF -> penampil PDF Chrome. Word (.docx) dan Excel (.xls/.xlsx) -> dirender di tab itu. Format lain (.doc) -> diunduh.
+const pv = { win: null, dipakai: false };
+const PV_LIB = {
+  mammoth: { url: 'https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js', sri: 'sha384-/cXAMbzovUIKbBERjPmR3SnPTh8siWr5lsvFYj1Uq4XP0yaJUZJmsh0YXyGv5P0y' },
+  xlsx:    { url: 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js', sri: 'sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw' }
+};
+const pvPromises = {};
+function pvMuatLib(k) {
+  if (pvPromises[k]) return pvPromises[k];
+  pvPromises[k] = new Promise((ok, gagalMuat) => {
+    const sc = document.createElement('script');
+    sc.src = PV_LIB[k].url; sc.integrity = PV_LIB[k].sri; sc.crossOrigin = 'anonymous';
+    sc.onload = ok;
+    sc.onerror = () => { pvPromises[k] = null; gagalMuat(new Error('Pustaka pratinjau gagal dimuat. Periksa koneksi internet.')); };
+    document.head.appendChild(sc);
+  });
+  return pvPromises[k];
+}
+function pvUnduhLangsung(blob, nama) {
+  const u = URL.createObjectURL(blob), a = document.createElement('a');
+  a.href = u; a.download = nama || 'dokumen'; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(u), 120000);
+}
+// Isi dokumen dirender dalam iframe tersandbox (tanpa skrip) agar isi berkas dari OPD tidak dapat menjalankan kode
+function pvHalaman(nama, isi, urlUnduh) {
+  const inner = '<!doctype html><meta charset="utf-8"><style>body{font:14px/1.55 system-ui,Segoe UI,Arial,sans-serif;color:#111;background:#fff;margin:0;padding:24px 32px}' +
+    'table{border-collapse:collapse;margin:.4rem 0 1.4rem}td,th{border:1px solid #cbd5e1;padding:4px 8px;vertical-align:top}img{max-width:100%}h2.sh{font-size:15px;margin:1.4rem 0 .3rem;color:#334155}</style>' + isi;
+  return '<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(nama) + '</title>' +
+    '<style>html,body{height:100%;margin:0}body{display:flex;flex-direction:column;background:#f1f5f9;font-family:system-ui,Segoe UI,Arial,sans-serif}' +
+    'header{display:flex;align-items:center;gap:12px;padding:10px 16px;background:#0f172a;color:#fff;font-size:14px}header b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+    'header a{color:#1b1202;background:#fbbf24;text-decoration:none;font-weight:700;padding:6px 14px;border-radius:8px}iframe{flex:1;border:0;background:#fff}</style></head><body>' +
+    '<header><b>' + esc(nama) + '</b><a href="' + urlUnduh + '" download="' + esc(nama) + '">Unduh</a></header>' +
+    '<iframe sandbox="" title="Pratinjau" srcdoc="' + esc(inner) + '"></iframe></body></html>';
+}
 async function bukaDariDrive(fileId, nama) {
+  const w = pv.win;
+  if (!w || w.closed) throw new Error('Tab baru diblokir browser. Izinkan pop-up untuk situs ini, lalu klik lagi.');
   const ext = String(nama || '').split('.').pop().toLowerCase();
-  const tab = ext === 'pdf' ? window.open('', '_blank') : null; // dibuka sinkron agar tidak diblokir popup
-  try {
-    const token = await tokenFirebase();
-    const resp = await fetch(DRIVE_WORKER_URL + '/file?id=' + encodeURIComponent(fileId), {
-      headers: { Authorization: 'Bearer ' + token }
-    });
-    if (!resp.ok) throw await pesanGalatWorker(resp, 'Berkas tidak dapat dibuka');
-    let blob = await resp.blob();
-    if (ext === 'pdf') blob = new Blob([blob], { type: 'application/pdf' });
-    const url = URL.createObjectURL(blob);
-    if (tab) { tab.location.href = url; }
-    else {
-      const a = document.createElement('a');
-      a.href = url; a.download = nama || 'dokumen'; document.body.appendChild(a); a.click(); a.remove();
-    }
-    setTimeout(() => URL.revokeObjectURL(url), 120000);
-  } catch (e) {
-    if (tab) tab.close();
-    throw e;
+  const token = await tokenFirebase();
+  const resp = await fetch(DRIVE_WORKER_URL + '/file?id=' + encodeURIComponent(fileId), {
+    headers: { Authorization: 'Bearer ' + token }
+  });
+  if (!resp.ok) throw await pesanGalatWorker(resp, 'Berkas tidak dapat dibuka');
+  const blob = await resp.blob();
+  if (w.closed) return;
+  if (ext === 'pdf') {
+    const u = URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }));
+    w.location.href = u;
+    setTimeout(() => URL.revokeObjectURL(u), 600000);
+    pv.dipakai = true; return;
   }
+  if (ext !== 'docx' && ext !== 'xlsx' && ext !== 'xls') {
+    pvUnduhLangsung(blob, nama);
+    toast('Format .' + ext + ' tidak bisa dipratinjau di browser, berkas diunduh.', 'info');
+    return;
+  }
+  let isi = '';
+  const buf = await blob.arrayBuffer();
+  if (ext === 'docx') {
+    await pvMuatLib('mammoth');
+    const r = await window.mammoth.convertToHtml({ arrayBuffer: buf });
+    isi = r.value || '<p><i>Dokumen kosong.</i></p>';
+  } else {
+    await pvMuatLib('xlsx');
+    const wb = window.XLSX.read(buf, { type: 'array' });
+    const MAKS = 500; let h = '', terpotong = false;
+    wb.SheetNames.forEach(n => {
+      const ws = wb.Sheets[n]; if (!ws || !ws['!ref']) return;
+      const rg = window.XLSX.utils.decode_range(ws['!ref']);
+      if (rg.e.r - rg.s.r + 1 > MAKS) { rg.e.r = rg.s.r + MAKS - 1; ws['!ref'] = window.XLSX.utils.encode_range(rg); terpotong = true; }
+      h += '<h2 class="sh">' + esc(n) + '</h2>' + window.XLSX.utils.sheet_to_html(ws, { header: '', footer: '' });
+    });
+    isi = (terpotong ? '<p><i>Pratinjau dibatasi ' + MAKS + ' baris pertama per lembar. Klik Unduh untuk melihat seluruhnya.</i></p>' : '') + (h || '<p><i>Lembar kerja kosong.</i></p>');
+  }
+  if (w.closed) return;
+  const du = URL.createObjectURL(blob);
+  setTimeout(() => URL.revokeObjectURL(du), 600000);
+  w.document.open(); w.document.write(pvHalaman(nama, isi, du)); w.document.close();
+  pv.dipakai = true;
 }
 
 const kolomDok = jenis => 'dokumen_' + (jenis === 'kertas' ? 'kertas_kerja' : jenis);
@@ -2804,7 +2862,7 @@ function badgeStatus(st) {
 
 function dokChips(p, tanpaCetak) {
   const berkas = Object.keys(JENIS_DOK).map(k => p.Dok[k]
-    ? '<button type="button" class="dchip ok" data-act="unduh" data-id="' + esc(p.ID_Pengajuan) + '" data-jenis="' + k + '" title="Unduh berkas ' + DOK_PENDEK[k] + '"><i class="bi bi-file-earmark-arrow-down"></i> ' + DOK_PENDEK[k] + '</button>'
+    ? '<button type="button" class="dchip ok" data-act="unduh" data-id="' + esc(p.ID_Pengajuan) + '" data-jenis="' + k + '" title="Lihat pratinjau ' + DOK_PENDEK[k] + '"><i class="bi bi-eye"></i> ' + DOK_PENDEK[k] + '</button>'
     : '<span class="dchip no"><i class="bi bi-exclamation-circle"></i> ' + DOK_PENDEK[k] + ' belum ada</span>').join('');
 
   const cetak = '<button type="button" class="dchip print-chip" data-act="cetak-kertas" data-id="' + esc(p.ID_Pengajuan) + '" title="Cetak Kertas Kerja Hasil Formulir"><i class="bi bi-printer-fill text-warning"></i> Kertas Kerja (Cetak)</button>';
@@ -4422,10 +4480,18 @@ async function simpanDokumen(id, sumber, btn, jangkar) {
 }
 
 async function unduh(id, jenis) {
+  // Tab baru dibuka SEKARANG (saat klik) supaya tidak diblokir popup; isinya diisi setelah berkas siap
+  const w = window.open('', '_blank');
+  pv.win = w; pv.dipakai = false;
+  if (w) { try { w.document.write('<title>Memuat berkas...</title><body style="font:15px system-ui,sans-serif;padding:2rem;color:#475569">Memuat berkas...</body>'); } catch (e) {} }
   try {
     const r = await call('unduhDokumen', id, jenis);
     if (r && !r.ok) toast(r.message || 'Dokumen tidak dapat dibuka.', 'warning');
   } catch (err) { gagal(err); }
+  finally {
+    if (w && !pv.dipakai) { try { w.close(); } catch (e) {} } // tautan eksternal / gagal / diunduh: tutup tab kosong
+    pv.win = null;
+  }
 }
 
 const fHps = $('#fHps');
