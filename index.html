@@ -1632,11 +1632,38 @@ const kelompokStatus = st => (st === 'Menunggu Verifikasi Tahap 1' || st === 'Un
   : st;
 const msUrut = ts => (ts && ts.toMillis ? ts.toMillis() : Number.MAX_SAFE_INTEGER); // timestamp belum terisi = paling baru
 
+/* ---- Cache pembacaan Firestore (mengurangi kuota baca) ----
+ * Hasil query besar disimpan di memori sebentar. Setiap aksi yang mengubah data
+ * (bukan fungsi baca di bawah) otomatis menghapus cache. */
+const cacheBaca = new Map();
+const TTL_BACA = 120000; // 2 menit
+function ambilCache(kunci, ambil, ttl) {
+  const c = cacheBaca.get(kunci), now = Date.now();
+  if (c && c.exp > now) return c.p;
+  const p = ambil().catch(e => { cacheBaca.delete(kunci); throw e; });
+  cacheBaca.set(kunci, { p, exp: now + (ttl || TTL_BACA) });
+  return p;
+}
+const kunciPengajuan = () => isOpd(state.role) ? 'pengajuan:opd:' + state.satker : isPokja(state.role) ? 'pengajuan:pokja:' + state.username : 'pengajuan:admin';
+// Seluruh pengajuan sesuai peran (Admin: semua)
+const snapPengajuan = () => ambilCache(kunciPengajuan(), () => {
+  let q = fbDb.collection('pengajuan');
+  if (isOpd(state.role)) q = q.where('opd_pengaju', '==', state.satker);
+  else if (isPokja(state.role)) q = q.where('pokja_ditugaskan', '==', state.username);
+  else if (isAdmin(state.role)) q = q.orderBy('created_at', 'desc');
+  else throw new Error('Peran tidak dikenali.');
+  return q.get();
+});
+const snapUsers = () => ambilCache('users:all', () => fbDb.collection('users').get());
+const FUNGSI_BACA = new Set(['getPeriode', 'getReferensi', 'getAkun', 'getRekapOpd', 'getDataPengajuan', 'cekPenyedia', 'getPengajuan',
+  'getPenyedia', 'getDetailPenyedia', 'getKlarifikasi', 'kirimKlarifikasi', 'getRekapKatalog', 'unduhDokumen', 'login', 'mintaResetPassword', 'prosesResetPassword']);
+
 const api = async (fn, ...args) => {
   switch (fn) {
 
     /* ---- LOGIN ---- */
     case 'login': {
+      cacheBaca.clear();
       const [input, password] = args;
       const salah = { ok: false, message: 'Username/email atau password salah.' }; // satu pesan untuk semua kegagalan
       let email = String(input || '').trim();
@@ -1718,12 +1745,18 @@ const api = async (fn, ...args) => {
 
     /* ---- REFERENSI (satker, jenis tenaga, penyedia) ---- */
     case 'getReferensi': {
+      // Data referensi jarang berubah: simpan 6 jam di perangkat (data publik, aman disimpan)
+      const KUNCI_REF = 'ref_cache_v1', TTL_REF = 6 * 3600 * 1000;
+      try {
+        const t = JSON.parse(localStorage.getItem(KUNCI_REF) || 'null');
+        if (t && t.exp > Date.now() && t.data && t.data.satker && t.data.satker.length) return t.data;
+      } catch (e) {}
       const [rS, rJ, rP] = await Promise.all([
         fbDb.collection('referensi_satker').orderBy('nama').get(),
         fbDb.collection('referensi_jenis_tenaga').orderBy('nama').get(),
         fbDb.collection('referensi_penyedia').orderBy('nama').get()
       ]);
-      return {
+      const hasil = {
         satker  : rS.docs.map(d => d.data().nama),
         jenis   : rJ.docs.map(d => d.data().nama),
         penyedia: rP.docs.map(d => ({
@@ -1731,6 +1764,8 @@ const api = async (fn, ...args) => {
           kategori: d.data().kategori || (isNonUmkk(d.data().nama) ? 'Non UMKK' : 'UMKK')
         }))
       };
+      try { localStorage.setItem(KUNCI_REF, JSON.stringify({ exp: Date.now() + TTL_REF, data: hasil })); } catch (e) {}
+      return hasil;
     }
 
     /* ---- DAFTAR AKUN (OPD mendaftar sendiri) ---- */
@@ -1858,7 +1893,7 @@ const api = async (fn, ...args) => {
 
     /* ---- KELOLA AKUN (admin) ---- */
     case 'getAkun': {
-      const snap = await fbDb.collection('users').orderBy('created_at', 'desc').get();
+      const snap = await ambilCache('users:urut', () => fbDb.collection('users').orderBy('created_at', 'desc').get());
       return {
         akun: snap.docs.map(d => {
           const x = d.data();
@@ -1879,8 +1914,8 @@ const api = async (fn, ...args) => {
       if (!isAdmin(state.role)) throw new Error('Hanya Admin yang dapat mengekspor data.');
       // Dibaca langsung dari server agar hasil export selalu data terbaru
       const [snapU, snapP] = await Promise.all([
-        fbDb.collection('users').get(),
-        fbDb.collection('pengajuan').get()
+        snapUsers(),
+        snapPengajuan()
       ]);
 
       const peta = {};
@@ -1930,7 +1965,7 @@ const api = async (fn, ...args) => {
     case 'getDataPengajuan': {
       if (!isAdmin(state.role)) throw new Error('Hanya Admin yang dapat mengekspor data.');
       if (!state.ref) await muatReferensi(); // diperlukan untuk menentukan Konsolidasi / Non Konsolidasi
-      const snap = await fbDb.collection('pengajuan').get();
+      const snap = await snapPengajuan();
       const list = snap.docs.map(d => ({ _id: d.id, ...d.data() }));
       list.sort((a, b) => String(a.opd_pengaju || '').localeCompare(String(b.opd_pengaju || ''), 'id') || msUrut(a.created_at) - msUrut(b.created_at));
       return { list };
@@ -1957,12 +1992,7 @@ const api = async (fn, ...args) => {
 
       // Query dibatasi di server sesuai peran (OPD: milik sendiri; Pokja: yang didelegasikan; Admin: semua).
       // Urutan dilakukan di sisi klien untuk OPD/Pokja agar tidak butuh composite index.
-      let q = fbDb.collection('pengajuan');
-      if (isOpd(state.role)) q = q.where('opd_pengaju', '==', state.satker);
-      else if (isPokja(state.role)) q = q.where('pokja_ditugaskan', '==', state.username);
-      else if (isAdmin(state.role)) q = q.orderBy('created_at', 'desc');
-      else throw new Error('Peran tidak dikenali.');
-      const snap = await q.get();
+      const snap = await snapPengajuan(); // di-cache 2 menit; dihapus otomatis setelah ada perubahan data
       let all = snap.docs.map(d => ({ _id: d.id, ...d.data() }));
       if (!isAdmin(state.role)) all.sort((a, b) => msUrut(b.created_at) - msUrut(a.created_at));
 
@@ -2079,7 +2109,7 @@ const api = async (fn, ...args) => {
 
     /* ---- AKUMULASI PER PENYEDIA ---- */
     case 'getPenyedia': {
-      const snap = await fbDb.collection('pengajuan').get();
+      const snap = await snapPengajuan();
       const peta = {};
       snap.docs.forEach(d => {
         const r = d.data();
@@ -2407,8 +2437,8 @@ const api = async (fn, ...args) => {
     case 'getRekapKatalog': {
       if (!isAdmin(state.role)) return { ok: false, message: 'Hanya Admin yang dapat membuka review katalog.' };
       const [snapP, snapR] = await Promise.all([
-        fbDb.collection('pengajuan').get(),
-        fbDb.collection('review_katalog').get()
+        snapPengajuan(),
+        ambilCache('review_katalog', () => fbDb.collection('review_katalog').get())
       ]);
       const items = [];
       snapP.docs.forEach(d => {
@@ -2445,7 +2475,10 @@ const api = async (fn, ...args) => {
       throw new Error('Fungsi ' + fn + ' belum diimplementasikan.');
   }
 };
-const call = (fn, ...args) => api(fn, ...args);
+const call = async (fn, ...args) => {
+  try { return await api(fn, ...args); }
+  finally { if (!FUNGSI_BACA.has(fn)) cacheBaca.clear(); }
+};
 
 /* =====================================================================
  *  LOGIKA UI & EVENT HANDLER
@@ -3935,7 +3968,7 @@ document.addEventListener('click', e => {
   if (['baru', 'edit', 'dok', 'gantipen'].indexOf(act) >= 0 && blokOpd(true)) return;
   if (act === 'baru') { tutupSide(); return bukaForm(); }
   if (act === 'tabpen') return setTab('penyedia');
-  if (act === 'refresh') { return muatData(); }
+  if (act === 'refresh') { cacheBaca.clear(); return muatData(); }
   if (act === 'klarif') return bukaKlarifikasi(id);
   if (act === 'edit') return mulaiEdit(id);
   if (act === 'dok') return bukaDok(id);
@@ -4846,12 +4879,21 @@ function bukaKlarifikasi(id) {
   $('#chatBody').innerHTML = '<div class="empty">Memuat pesan...</div>';
   $('#chatInput').value = '';
   bootstrap.Modal.getOrCreateInstance($('#modalKlarif')).show();
-  muatKlarifikasi();
-
   if (state.klarSub) state.klarSub(); // unsubscribe Firestore listener
+  // Isi chat dibangun dari snapshot listener itu sendiri (tidak ada pembacaan kedua lewat getKlarifikasi)
   state.klarSub = fbDb.collection('pengajuan').doc(id).collection('klarifikasi')
     .orderBy('created_at', 'asc')
-    .onSnapshot(() => { muatKlarifikasi(); });
+    .onSnapshot(snap => {
+      if (state.klarId !== id) return;
+      const box = $('#chatBody');
+      const pesan = snap.docs.map(d => {
+        const m = d.data({ serverTimestamps: 'estimate' });
+        return { waktu: tsToStr(m.created_at), pengirim: m.pengirim, role: m.role || '', pesan: m.pesan, milikSaya: m.pengirim === state.username };
+      });
+      if (!pesan.length) { box.innerHTML = '<div class="empty">Belum ada percakapan.</div>'; return; }
+      box.innerHTML = pesan.map(htmlPesan).join('');
+      box.scrollTop = box.scrollHeight;
+    }, err => { console.warn('Klarifikasi tidak dapat dimuat:', err && err.code); });
 }
 
 $('#modalKlarif').addEventListener('hidden.bs.modal', () => {
@@ -4917,14 +4959,14 @@ function mulaiNotif() {
 }
 function langgananNotif(kunci, tanpaIndeks) {
   let q = fbDb.collection('notifikasi').where('penerima', '==', kunci);
-  if (!tanpaIndeks) q = q.orderBy('created_at', 'desc').limit(80);
+  if (!tanpaIndeks) q = q.orderBy('created_at', 'desc').limit(30);
   notifUnsub = q.onSnapshot(snap => {
     let arr = snap.docs.map(d => {
       const x = d.data({ serverTimestamps: 'estimate' });
       return { key: d.id, id: x.id_pengajuan, nama: x.nama_paket || '', opd: x.opd || '', tipe: x.tipe || 'info', judul: x.judul || '', detail: x.detail || '',
         ms: x.created_at && x.created_at.toMillis ? x.created_at.toMillis() : Date.now(), kons: x.kons !== false, dibaca: (x.dibaca_oleh || []).indexOf(state.username) >= 0 };
     });
-    if (tanpaIndeks) arr = arr.sort((a, b) => b.ms - a.ms).slice(0, 80);
+    if (tanpaIndeks) arr = arr.sort((a, b) => b.ms - a.ms).slice(0, 30);
     state.notif = arr; renderNotif();
   }, err => {
     // Tanpa indeks gabungan, urutkan di sisi klien (berfungsi tanpa pengaturan tambahan)
