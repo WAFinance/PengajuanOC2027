@@ -842,6 +842,7 @@
         <div class="d-flex flex-wrap gap-2 align-items-center">
           <div class="seg" id="viewToggle" style="display:none"><button type="button" data-view="grid"><i class="bi bi-grid-3x3-gap-fill"></i>Grid View</button><button type="button" data-view="list"><i class="bi bi-list-ul"></i>List View</button></div>
           <div class="chips" id="chips"></div>
+          <select class="form-select form-select-sm" id="urutPgj" aria-label="Urutkan pengajuan" style="width:auto"><option value="terbaru">Waktu: terbaru</option><option value="terlama">Waktu: terlama</option><option value="hps_desc">Nilai HPS: tertinggi</option><option value="hps_asc">Nilai HPS: terendah</option></select>
           <button type="button" class="btn btn-line btn-sm" id="btnExportPgj" style="display:none" title="Unduh seluruh data pengajuan OPD"><i class="bi bi-filetype-csv me-1"></i> Export CSV Pengajuan</button>
           <div class="search"><i class="bi bi-search"></i><input id="fltCari" placeholder="Cari paket, penyedia, atau OPD"></div>
         </div>
@@ -1273,7 +1274,7 @@
         <div class="guide-step"><div class="guide-no">7</div><div><h6>Lupa password</h6><p>Di halaman masuk, klik <b>Lupa password?</b>, masukkan email terdaftar, lalu isi kode verifikasi 6 digit dan password baru.</p></div></div>
        </div>
        <div data-guide="Admin" style="display:none">
-        <div class="guide-step"><div class="guide-no">1</div><div><h6>Pengajuan per OPD</h6><p>Pengajuan dikelompokkan per OPD. Gunakan pilihan Konsolidasi atau Non Konsolidasi, kolom pencarian, dan filter status untuk menyaring daftar.</p></div></div>
+        <div class="guide-step"><div class="guide-no">1</div><div><h6>Pengajuan per OPD</h6><p>Pengajuan dikelompokkan per OPD. Gunakan pilihan Konsolidasi atau Non Konsolidasi, kolom pencarian, dan filter status untuk menyaring daftar. Urutkan berdasarkan Waktu Pengajuan (terbaru/terlama) atau Nilai HPS (tertinggi/terendah) lewat pilihan urutan di atas daftar.</p></div></div>
         <div class="guide-step"><div class="guide-no">2</div><div><h6>Verifikasi Tahap 1</h6><ul>
           <li>Periksa calon penyedia beserta akumulasinya.</li>
           <li><b>Lolos Tahap 1</b> meneruskan paket ke Pokja, <b>Perbaiki</b> mengembalikan paket ke OPD untuk diperbaiki (penyedia, link, data, atau berkas) lalu diajukan kembali, <b>Tolak Penyedia</b> meminta OPD mengganti penyedia, dan <b>Undang</b> mengirim undangan klarifikasi.</li></ul></div></div>
@@ -1580,7 +1581,7 @@ const isOpd = r => r === 'OPD';
 
 const state = {
   username: null, role: null, email: null, ringkasan: null, list: [], total: 0, halaman: 1, memuat: false,
-  filter: '', cari: '', tab: 'dashboard', dash: null, rekap: null, rekapFilter: '', penyedia: null, pen: { nama: '', total: 0, jumlah: 0, ada: false, isNonUmkk: false },
+  filter: '', cari: '', urut: 'terbaru', tab: 'dashboard', dash: null, rekap: null, rekapFilter: '', penyedia: null, pen: { nama: '', total: 0, jumlah: 0, ada: false, isNonUmkk: false },
   satker: '', ref: null, akun: null, detId: 0, editingId: null, dokId: null, konfirmasiAksi: null, klarId: null, klarSub: null,
   expandedOpd: {}, // Menyimpan state toggle OPD di tampilan Admin / Pokja
   view: (function () { try { return localStorage.getItem('pengajuan_view') === 'list' ? 'list' : 'grid'; } catch (e) { return 'grid'; } })(),
@@ -2064,6 +2065,13 @@ const api = async (fn, ...args) => {
           (p._id                || '').toLowerCase().includes(q)
         );
       }
+
+      // Urutan (dilakukan sebelum pagination agar berlaku untuk seluruh halaman)
+      const hpsOf = p => Number(p.nilai_hps) || 0;
+      if (opsi.urut === 'terlama') filtered.sort((a, b) => msUrut(a.created_at) - msUrut(b.created_at));
+      else if (opsi.urut === 'hps_desc') filtered.sort((a, b) => hpsOf(b) - hpsOf(a) || msUrut(b.created_at) - msUrut(a.created_at));
+      else if (opsi.urut === 'hps_asc') filtered.sort((a, b) => hpsOf(a) - hpsOf(b) || msUrut(b.created_at) - msUrut(a.created_at));
+      else filtered.sort((a, b) => msUrut(b.created_at) - msUrut(a.created_at)); // terbaru (bawaan)
 
       // Pagination sisi klien
       const hal = opsi.halaman || 1, uk = opsi.ukuran || UKURAN_HALAMAN;
@@ -2778,7 +2786,7 @@ async function muatData(tambah) {
   state.memuat = true;
   if (!tambah) renderGrid();
   try {
-    const r = await call('getPengajuan', { halaman: state.halaman, ukuran: UKURAN_HALAMAN, status: state.filter, cari: state.cari, grup: isOpd(state.role) ? '' : state.grup });
+    const r = await call('getPengajuan', { halaman: state.halaman, ukuran: UKURAN_HALAMAN, status: state.filter, cari: state.cari, urut: state.urut, grup: isOpd(state.role) ? '' : state.grup });
     state.list = tambah ? state.list.concat(r.list) : r.list;
     state.total = r.total; state.ringkasan = r.ringkasan; state.deleg = r.delegasi || {}; state.dash = r.dash || state.dash;
   } catch (e) { gagal(e); }
@@ -3220,6 +3228,31 @@ function kartuRekapOpd() {
     (lain.length ? '<div class="small-note mt-2">Tidak dihitung karena di luar daftar OPD: ' + lain.map(esc).join('; ') + '</div>' : ''),
     '<button type="button" class="link-btn" data-rekap-muat>Muat ulang</button>');
 }
+// Dashboard Admin: penyedia yang sudah / belum mendapat paket (paket berstatus Ditolak / Penyedia Ditolak tidak dihitung,
+// sama seperti menu Akumulasi Penyedia). "Belum" = penyedia di daftar referensi yang belum punya paket sama sekali.
+function kartuPenyediaPaket() {
+  const memuat = '<div class="dash-empty"><i class="bi bi-hourglass"></i>Memuat data penyedia…</div>';
+  const judulA = 'Penyedia yang mendapat paket', judulB = 'Penyedia belum mendapat paket';
+  if (!state.penyedia || !state.ref) return '<div class="dcard c-6">' + dKartu(judulA, 'bi-building-check', memuat) + '</div><div class="dcard c-6">' + dKartu(judulB, 'bi-building-dash', memuat) + '</div>';
+  const dapat = state.penyedia.slice().sort((a, b) => b.total - a.total || a.nama.localeCompare(b.nama, 'id'));
+  const sudah = new Set(dapat.map(v => normNama(v.nama)));
+  const belum = (state.ref.penyedia || []).filter(p => !sudah.has(normNama(p.nama))).sort((a, b) => a.nama.localeCompare(b.nama, 'id'));
+  const totalHps = dapat.reduce((n, v) => n + v.total, 0);
+  const rowA = v => '<div class="dash-row"><div class="dr-main"><div class="dr-t" title="' + esc(v.nama) + '">' + esc(v.nama) + '</div>' +
+    '<div class="dr-s">' + v.jumlah + ' paket &bull; ' + (v.isNonUmkk ? 'Non UMKK' : 'UMKK') + '</div></div>' +
+    '<div class="dr-r"><b>' + rp(v.total) + '</b>Nilai HPS</div></div>';
+  const rowB = p => '<div class="dash-row"><div class="dr-main"><div class="dr-t" title="' + esc(p.nama) + '">' + esc(p.nama) + '</div>' +
+    '<div class="dr-s">' + esc(p.kategori || '-') + '</div></div><div class="dr-r"><b>0 paket</b></div></div>';
+  const box = isi => '<div style="max-height:420px;overflow-y:auto">' + isi + '</div>';
+  const a = dKartu(judulA, 'bi-building-check',
+    '<div class="small-note mb-2">' + dapat.length + ' penyedia &bull; total HPS <b>' + rp(totalHps) + '</b></div>' +
+    box(dapat.length ? dapat.map(rowA).join('') : '<div class="dash-empty"><i class="bi bi-inbox"></i>Belum ada penyedia yang mendapat paket.</div>'),
+    '<button type="button" class="link-btn" data-dash-tab="penyedia">Detail</button>');
+  const b = dKartu(judulB, 'bi-building-dash',
+    '<div class="small-note mb-2">' + belum.length + ' dari ' + (state.ref.penyedia || []).length + ' penyedia terdaftar</div>' +
+    box(belum.length ? belum.map(rowB).join('') : '<div class="dash-empty"><i class="bi bi-check2-circle"></i>Semua penyedia terdaftar sudah mendapat paket.</div>'));
+  return '<div class="dcard c-6">' + a + '</div><div class="dcard c-6">' + b + '</div>';
+}
 $('#dashGrid').addEventListener('click', e => {
   const c = e.target.closest('[data-rekap]');
   if (c) { state.rekapFilter = c.dataset.rekap; return renderDash(); }
@@ -3311,6 +3344,7 @@ function renderDash() {
     h += '<div class="dcard c-6">' + dKartu('Nilai HPS per OPD (teratas)', 'bi-building', d.perOpd.length ? d.perOpd.map(x => dBar(singkatan(x.nama) || x.nama, x.jumlah + ' paket &bull; ' + rp(x.hps), x.hps / maksO * 100)).join('') : '<div class="dash-empty">Belum ada data.</div>') + '</div>';
     h += '<div class="dcard c-6">' + kartuJenis + '</div>';
   }
+  if (admin) h += kartuPenyediaPaket();
   if (admin) h += '<div class="dcard c-12">' + kartuRekapOpd() + '</div>';
   g.innerHTML = h;
 }
@@ -3835,6 +3869,7 @@ $('#fltCari').addEventListener('input', () => {
   clearTimeout(cariTimer);
   cariTimer = setTimeout(() => { state.cari = $('#fltCari').value.trim(); muatData(); }, 350);
 });
+$('#urutPgj').addEventListener('change', () => { state.urut = $('#urutPgj').value; muatData(); });
 $('#btnMore').addEventListener('click', () => muatData(true));
 
 
