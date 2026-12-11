@@ -665,6 +665,25 @@
     .lap-ttd { margin-top: 10mm; display: flex; justify-content: flex-end; break-inside: avoid; }
     .lap-ttd > div { min-width: 70mm; text-align: center; }
     .lap-ttd .sp { height: 20mm; }
+    /* Grafik & halaman ringkasan eksekutif */
+    .lap-exec { break-after: page; page-break-after: always; }
+    .lap-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; margin: 3mm 0 4mm; }
+    .lap-card { border: 1px solid #e5e7eb; border-radius: 2mm; padding: 3mm 3.5mm; background: #fff; break-inside: avoid; }
+    .lap-card h3 { font-size: 8.2pt; font-weight: 700; color: #1e3a5f; margin: 0 0 2.5mm; text-transform: uppercase; letter-spacing: .4px; }
+    .lap-donut { display: flex; align-items: center; gap: 4mm; }
+    .lap-donut svg { width: 30mm; height: 30mm; flex-shrink: 0; }
+    .lap-dl { font-size: 8pt; color: #374151; flex: 1; } .lap-dl div { display: flex; justify-content: space-between; gap: 2mm; padding: .6mm 0; border-bottom: 1px dotted #e5e7eb; }
+    .lap-dl .dot { display: inline-block; width: 2.4mm; height: 2.4mm; border-radius: 50%; margin-right: 1.5mm; vertical-align: -.2mm; }
+    .lap-hb { display: grid; grid-template-columns: minmax(0, 34%) 1fr auto; gap: 1.6mm 2.5mm; align-items: center; font-size: 8pt; }
+    .lap-hb .hb-l { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #374151; }
+    .lap-hb .hb-t { height: 3.6mm; background: #f1f5f9; border-radius: 1mm; overflow: hidden; }
+    .lap-hb .hb-t i { display: block; height: 100%; border-radius: 1mm; }
+    .lap-hb .hb-v { font-weight: 700; white-space: nowrap; color: #111827; }
+    .lap-isi { margin-top: 5mm; border: 1px dashed #cbd5e1; border-radius: 2mm; padding: 3mm 4mm; font-size: 8.8pt; break-inside: avoid; }
+    .lap-isi b { color: #1e3a5f; } .lap-isi ol { margin: 1.5mm 0 0; padding-left: 5mm; columns: 2; }
+    .lap-urut-item { display: flex; align-items: center; gap: .5rem; padding: .35rem .5rem; border: 1px solid var(--bs-border-color); border-radius: .5rem; margin-bottom: .3rem; background: var(--bs-body-bg); }
+    .lap-urut-item.dragging { opacity: .45; } .lap-urut-item .lap-grip { cursor: grab; opacity: .6; }
+    .lap-urut-item .no-u { min-width: 1.4rem; font-weight: 700; opacity: .7; text-align: center; }
     @media print {
       body.lap-open > *:not(#laporanCetak) { display: none !important; }
       html, body { height: auto !important; overflow: visible !important; background: #fff !important; }
@@ -1166,10 +1185,11 @@
       </div>
       <div class="modal-body">
         <div class="fw-bold mb-1">1. Pilih data yang ditampilkan</div>
-        <div class="small-note mb-2">Hanya bagian yang dicentang yang masuk ke laporan. Nomor bagian menyesuaikan otomatis.</div>
+        <div class="small-note mb-2">Hanya bagian yang dicentang yang masuk ke laporan. Atur urutan dengan tombol panah atau seret (<i class="bi bi-grip-vertical"></i>). Nomor bagian menyesuaikan otomatis.</div>
         <div class="d-flex gap-2 mb-2">
           <button type="button" class="btn btn-line btn-sm" data-lap-pilih="semua">Pilih semua</button>
           <button type="button" class="btn btn-line btn-sm" data-lap-pilih="kosong">Kosongkan</button>
+          <button type="button" class="btn btn-line btn-sm" data-lap-pilih="reset"><i class="bi bi-arrow-counterclockwise me-1"></i>Urutan bawaan</button>
         </div>
         <div id="lapBagian" class="mb-3"></div>
         <div class="row g-2 mb-3" id="lapDaftarOpsi">
@@ -1177,6 +1197,11 @@
             <label class="form-label small mb-1" for="lapStatus">Daftar paket: tampilkan status</label>
             <select class="form-select form-select-sm" id="lapStatus"><option value="">Semua status</option><option value="Pending">Dalam proses verifikasi</option><option value="Revisi">Revisi dokumen</option><option value="Disetujui">Disetujui final</option><option value="Ditolak">Ditolak / penyedia diganti</option></select>
           </div>
+          <div class="col-md-6">
+            <label class="form-label small mb-1" for="lapGrafik">Tampilan grafik</label>
+            <select class="form-select form-select-sm" id="lapGrafik"><option value="lengkap">Ringkasan eksekutif + tiap bagian</option><option value="ringkasan">Hanya di ringkasan eksekutif</option><option value="tanpa">Tanpa grafik (tabel saja)</option></select>
+          </div>
+          <div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" id="lapHalPertama"><label class="form-check-label small" for="lapHalPertama"><b>Ringkasan Eksekutif sebagai halaman pertama</b> &mdash; bagian detail dimulai di halaman berikutnya</label></div></div>
         </div>
         <div class="fw-bold mb-2">2. Judul &amp; keterangan laporan</div>
         <div class="row g-2 mb-3">
@@ -4006,26 +4031,44 @@ const LAP_BAGIAN = [
   ['daftar', 'Daftar seluruh paket pengajuan', 'Rincian per paket (dapat difilter status)']
 ];
 const LAP_AWAL = { bagian: ['ringkasan', 'status', 'opd', 'jenis', 'dapat', 'belum', 'kuota'], judul: 'Laporan Pengajuan Belanja Tenaga Alih Daya', sub: '', unit: 'Bagian Pengadaan Barang dan Jasa Setda Kota Surakarta',
-  kota: 'Surakarta', jabatan: '', nama: '', nip: '', orient: 'auto', statusDaftar: '', catatan: '' };
+  kota: 'Surakarta', jabatan: '', nama: '', nip: '', orient: 'auto', statusDaftar: '', catatan: '',
+  urutan: LAP_BAGIAN.map(b => b[0]), grafik: 'lengkap', halPertama: true };
+function lapUrutValid(u) {
+  const semua = LAP_BAGIAN.map(b => b[0]);
+  u = (Array.isArray(u) ? u : []).filter(k => semua.indexOf(k) >= 0);
+  return u.concat(semua.filter(k => u.indexOf(k) < 0));
+}
 function lapOpsi() {
-  try { const t = JSON.parse(localStorage.getItem(KEY_LAP) || 'null'); if (t && typeof t === 'object') return Object.assign({}, LAP_AWAL, t); } catch (e) {}
+  try { const t = JSON.parse(localStorage.getItem(KEY_LAP) || 'null'); if (t && typeof t === 'object') { const o = Object.assign({}, LAP_AWAL, t); o.urutan = lapUrutValid(o.urutan); return o; } } catch (e) {}
   return Object.assign({}, LAP_AWAL);
 }
 function lapIsiForm() {
   const o = lapOpsi();
-  $('#lapBagian').innerHTML = LAP_BAGIAN.map(b => '<div class="form-check mb-1"><input class="form-check-input" type="checkbox" id="lap_' + b[0] + '" value="' + b[0] + '"' + (o.bagian.indexOf(b[0]) >= 0 ? ' checked' : '') + '>' +
-    '<label class="form-check-label" for="lap_' + b[0] + '"><b>' + b[1] + '</b> <span class="small-note">&mdash; ' + b[2] + '</span></label></div>').join('');
+  lapIsiUrutan(o.urutan, o.bagian);
+  $('#lapGrafik').value = o.grafik; $('#lapHalPertama').checked = !!o.halPertama;
   $('#lapJudul').value = o.judul; $('#lapSub').value = o.sub; $('#lapUnit').value = o.unit; $('#lapCatatan').value = o.catatan;
   $('#lapKota').value = o.kota; $('#lapJabatan').value = o.jabatan; $('#lapNama').value = o.nama; $('#lapNip').value = o.nip;
   $('#lapOrient').value = o.orient; $('#lapStatus').value = o.statusDaftar;
 }
+function lapIsiUrutan(urutan, dipilih) {
+  $('#lapBagian').innerHTML = urutan.map(k => { const b = LAP_BAGIAN.find(x => x[0] === k);
+    return '<div class="lap-urut-item" draggable="true" data-k="' + k + '"><i class="bi bi-grip-vertical lap-grip"></i><span class="no-u"></span>' +
+      '<div class="form-check flex-grow-1 mb-0"><input class="form-check-input" type="checkbox" id="lap_' + k + '" value="' + k + '"' + (dipilih.indexOf(k) >= 0 ? ' checked' : '') + '>' +
+      '<label class="form-check-label" for="lap_' + k + '"><b>' + b[1] + '</b> <span class="small-note">&mdash; ' + b[2] + '</span></label></div>' +
+      '<div class="btn-group btn-group-sm"><button type="button" class="btn btn-line" data-lap-geser="-1" title="Naikkan"><i class="bi bi-arrow-up"></i></button>' +
+      '<button type="button" class="btn btn-line" data-lap-geser="1" title="Turunkan"><i class="bi bi-arrow-down"></i></button></div></div>'; }).join('');
+  lapNomori();
+}
+function lapNomori() { document.querySelectorAll('#lapBagian .lap-urut-item').forEach((el, i) => { el.querySelector('.no-u').textContent = i + 1; }); }
 function lapBacaForm() {
   const v = id => $(id).value.trim();
   const o = {
     bagian: Array.from(document.querySelectorAll('#lapBagian input:checked')).map(i => i.value),
     judul: v('#lapJudul') || LAP_AWAL.judul, sub: v('#lapSub'), unit: v('#lapUnit'), catatan: v('#lapCatatan'),
     kota: v('#lapKota') || 'Surakarta', jabatan: v('#lapJabatan'), nama: v('#lapNama'), nip: v('#lapNip'),
-    orient: $('#lapOrient').value, statusDaftar: $('#lapStatus').value
+    orient: $('#lapOrient').value, statusDaftar: $('#lapStatus').value,
+    urutan: lapUrutValid(Array.from(document.querySelectorAll('#lapBagian .lap-urut-item')).map(el => el.dataset.k)),
+    grafik: $('#lapGrafik').value, halPertama: $('#lapHalPertama').checked
   };
   try { localStorage.setItem(KEY_LAP, JSON.stringify(o)); } catch (e) {}
   return o;
@@ -4040,7 +4083,9 @@ async function lapSiapkanData() {
 
 function bangunLaporan(o) {
   const d = state.dash, semua = d.semua || [];
-  const B = k => o.bagian.indexOf(k) >= 0;
+  let cur = '';
+  const B = k => { cur = k; return o.bagian.indexOf(k) >= 0; };
+  const GR = o.grafik !== 'tanpa', GD = o.grafik === 'lengkap';
   const now = new Date();
   const tgl = now.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
   const jam = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }).replace('.', ':');
@@ -4066,8 +4111,26 @@ function bangunLaporan(o) {
   const sudahSet = penyedia ? new Set(penyedia.map(v => normNama(v.nama))) : null;
   const belumList = (penyedia && ref) ? (ref.penyedia || []).filter(p => !sudahSet.has(normNama(p.nama))) : null;
 
-  let no = 0;
-  const sec = (judul, isi, cat) => '<section class="lap-sec"><h2><span class="no">' + (++no) + '</span>' + judul + '</h2>' + isi + (cat ? '<div class="lap-note">' + cat + '</div>' : '') + '</section>';
+  // Grafik (SVG/HTML, aman dicetak)
+  const card = (t, isi) => '<div class="lap-card"><h3>' + t + '</h3>' + isi + '</div>';
+  const donut = (segs, tengah, bawah) => {
+    const tot = segs.reduce((n, x) => n + x.v, 0); let cum = 0;
+    const arcs = tot ? segs.filter(x => x.v).map(x => { const p = x.v / tot * 100, a = '<circle r="15.915" cx="21" cy="21" fill="none" stroke="' + x.c + '" stroke-width="6" stroke-dasharray="' + p + ' ' + (100 - p) + '" stroke-dashoffset="' + (25 - cum) + '"/>'; cum += p; return a; }).join('') : '';
+    const fs = String(tengah).length > 6 ? 4.6 : 7;
+    return '<svg viewBox="0 0 42 42"><circle r="15.915" cx="21" cy="21" fill="none" stroke="#e5e7eb" stroke-width="6"/>' + arcs +
+      '<text x="21" y="' + (21 + fs * .3) + '" text-anchor="middle" font-size="' + fs + '" font-weight="800" fill="#111827">' + tengah + '</text><text x="21" y="27.5" text-anchor="middle" font-size="3.2" fill="#6b7280">' + bawah + '</text></svg>';
+  };
+  const donutLeg = (segs, tengah, bawah, fmt) => { const tot = segs.reduce((n, x) => n + x.v, 0);
+    return '<div class="lap-donut">' + donut(segs, tengah, bawah) + '<div class="lap-dl">' + segs.map(x => '<div><span><span class="dot" style="background:' + x.c + '"></span>' + x.l + '</span><b>' + (fmt ? fmt(x.v) : n0(x.v)) + ' <span class="lap-mut">' + pct(x.v, tot) + '</span></b></div>').join('') + '</div></div>'; };
+  const hbar = (items, w) => { if (!items.length) return '<div class="lap-mut">Belum ada data.</div>';
+    const mx = Math.max.apply(null, items.map(x => x.v).concat([1]));
+    return '<div class="lap-hb">' + items.map(x => '<div class="hb-l">' + esc(x.l) + '</div><div class="hb-t"><i style="width:' + lebar(x.v, mx) + '%;background:' + w + '"></i></div><div class="hb-v">' + x.s + '</div>').join('') + '</div>'; };
+  const topHps = (arr, n, f) => arr.slice(0, n).map(x => ({ l: f ? f(x) : x.nama, v: x.hps, s: 'Rp ' + ringkas(x.hps) }));
+  const grafikTop = (arr, w, t, f) => GD && arr.length ? '<div style="margin-bottom:3mm">' + card(Math.min(10, arr.length) + ' ' + t + ' dengan nilai HPS terbesar', hbar(topHps(arr, 10, f), w)) + '</div>' : '';
+  const segN = Object.keys(KEL).map(k => ({ v: st[k].n, c: KEL[k][1], l: KEL[k][0] }));
+  const segH = Object.keys(KEL).map(k => ({ v: st[k].hps, c: KEL[k][1], l: KEL[k][0] }));
+
+  const sec = (judul, isi, cat) => ({ k: cur, judul, isi, cat });
   const tabel = (kepala, baris, kaki) => '<table class="lt"><thead><tr>' + kepala.map(k => '<th class="' + (k[1] || '') + '"' + (k[2] ? ' style="width:' + k[2] + '"' : '') + '>' + k[0] + '</th>').join('') + '</tr></thead><tbody>' + baris.join('') + '</tbody>' + (kaki ? '<tfoot>' + kaki + '</tfoot>' : '') + '</table>';
 
   const bagian = [];
@@ -4095,7 +4158,17 @@ function bangunLaporan(o) {
       const um = penyedia.filter(v => !v.isNonUmkk), dekat = um.filter(v => v.total / LIMIT >= 0.8 && v.total <= LIMIT).length, lewat = um.filter(v => v.total > LIMIT).length;
       if (dekat || lewat) sorot.push('Perhatian: <b>' + dekat + ' penyedia UMKK</b> mendekati batas 15 M (&ge; 80%)' + (lewat ? ' dan <b>' + lewat + '</b> melebihi batas' : '') + '.');
     }
-    bagian.push(sec('Ringkasan Eksekutif', '<div class="lap-kpis">' + kp.join('') + '</div>' + stack + '<ul class="lap-sorot">' + sorot.map(s => '<li>' + s + '</li>').join('') + '</ul>'));
+    let viz = stack;
+    if (GR) {
+      const g = d.grup || { konsolidasi: 0, non: 0 };
+      const kartu4 = penyedia && penyedia.length
+        ? card('5 penyedia dengan nilai HPS terbesar', hbar(penyedia.slice().sort((a, b) => b.total - a.total).slice(0, 5).map(v => ({ l: v.nama, v: v.total, s: 'Rp ' + ringkas(v.total) })), '#2563eb'))
+        : card('Kelompok pengadaan', donutLeg([{ v: g.konsolidasi, c: '#1e3a5f', l: 'Konsolidasi' }, { v: g.non, c: '#94a3b8', l: 'Non Konsolidasi' }], n0(totalN), 'paket'));
+      viz = '<div class="lap-grid2">' + card('Komposisi status paket', donutLeg(segN, n0(totalN), 'paket')) +
+        card('5 OPD dengan nilai HPS terbesar', hbar(topHps(perOpd, 5, x => singkatan(x.nama) || x.nama), '#1e3a5f')) +
+        card('5 jenis tenaga dengan nilai HPS terbesar', hbar(topHps(perJenis, 5), '#0f766e')) + kartu4 + '</div>';
+    }
+    bagian.push(sec('Ringkasan Eksekutif', '<div class="lap-kpis">' + kp.join('') + '</div>' + viz + '<div class="lap-sub">Sorotan utama</div><ul class="lap-sorot">' + sorot.map(s => '<li>' + s + '</li>').join('') + '</ul>'));
   }
 
   // 2. Komposisi status
@@ -4106,7 +4179,8 @@ function bangunLaporan(o) {
     const grup = '<div class="lap-sub">Kelompok pengadaan</div>' + tabel([['Kelompok'], ['Jumlah paket', 'r'], ['Persentase', 'r']], [
       '<tr><td>Konsolidasi</td><td class="r">' + n0(g.konsolidasi) + '</td><td class="r">' + pct(g.konsolidasi, totalN) + '</td></tr>',
       '<tr><td>Non Konsolidasi</td><td class="r">' + n0(g.non) + '</td><td class="r">' + pct(g.non, totalN) + '</td></tr>']);
-    bagian.push(sec('Komposisi Status Pengajuan', tabel([['Status'], ['Jumlah paket', 'r'], ['%', 'r'], ['Nilai HPS (Rp)', 'r'], ['Proporsi', '', '30%']], baris, kaki) + grup,
+    bagian.push(sec('Komposisi Status Pengajuan', (GD ? '<div class="lap-grid2">' + card('Jumlah paket per status', donutLeg(segN, n0(totalN), 'paket')) +
+      card('Nilai HPS per status', donutLeg(segH, ringkas(segH.reduce((n, x) => n + x.v, 0)), 'Rupiah', v => ringkas(v))) + '</div>' : '') + tabel([['Status'], ['Jumlah paket', 'r'], ['%', 'r'], ['Nilai HPS (Rp)', 'r'], ['Proporsi', '', '30%']], baris, kaki) + grup,
       'Nilai HPS pada tabel ini mencakup seluruh paket, termasuk yang berstatus ditolak.'));
   }
 
@@ -4114,7 +4188,7 @@ function bangunLaporan(o) {
   if (B('opd')) {
     const mx = Math.max.apply(null, perOpd.map(x => x.hps).concat([1]));
     const baris = perOpd.map((x, i) => '<tr><td class="c">' + (i + 1) + '</td><td>' + nm(x.nama) + '</td><td class="r">' + n0(x.jumlah) + '</td><td class="r">' + n0(x.hps) + '</td><td class="r">' + pct(x.hps, totalHps) + '</td><td>' + bar(x.hps, mx) + '</td></tr>');
-    bagian.push(sec('Nilai HPS per OPD', perOpd.length ? tabel([['No', 'c', '8mm'], ['OPD'], ['Paket', 'r'], ['Nilai HPS (Rp)', 'r'], ['% total', 'r'], ['Proporsi', '', '24%']], baris,
+    bagian.push(sec('Nilai HPS per OPD', perOpd.length ? grafikTop(perOpd, '#1e3a5f', 'OPD', x => singkatan(x.nama) || x.nama) + tabel([['No', 'c', '8mm'], ['OPD'], ['Paket', 'r'], ['Nilai HPS (Rp)', 'r'], ['% total', 'r'], ['Proporsi', '', '24%']], baris,
       '<tr><td></td><td>Total</td><td class="r">' + n0(perOpd.reduce((n, x) => n + x.jumlah, 0)) + '</td><td class="r">' + n0(perOpd.reduce((n, x) => n + x.hps, 0)) + '</td><td class="r">' + pct(perOpd.reduce((n, x) => n + x.hps, 0), totalHps) + '</td><td></td></tr>') : kosong('Belum ada data pengajuan.'),
       'Tidak termasuk paket berstatus Ditolak / Penyedia Ditolak. Diurutkan dari nilai HPS terbesar.'));
   }
@@ -4123,7 +4197,7 @@ function bangunLaporan(o) {
   if (B('jenis')) {
     const mx = Math.max.apply(null, perJenis.map(x => x.hps).concat([1]));
     const baris = perJenis.map((x, i) => '<tr><td class="c">' + (i + 1) + '</td><td>' + esc(x.nama) + '</td><td class="r">' + n0(x.jumlah) + '</td><td class="r">' + n0(x.hps) + '</td><td class="r">' + pct(x.hps, totalHps) + '</td><td>' + bar(x.hps, mx) + '</td></tr>');
-    bagian.push(sec('Nilai HPS per Jenis Tenaga Alih Daya', perJenis.length ? tabel([['No', 'c', '8mm'], ['Jenis tenaga'], ['Paket', 'r'], ['Nilai HPS (Rp)', 'r'], ['% total', 'r'], ['Proporsi', '', '24%']], baris,
+    bagian.push(sec('Nilai HPS per Jenis Tenaga Alih Daya', perJenis.length ? grafikTop(perJenis, '#0f766e', 'jenis tenaga') + tabel([['No', 'c', '8mm'], ['Jenis tenaga'], ['Paket', 'r'], ['Nilai HPS (Rp)', 'r'], ['% total', 'r'], ['Proporsi', '', '24%']], baris,
       '<tr><td></td><td>Total</td><td class="r">' + n0(perJenis.reduce((n, x) => n + x.jumlah, 0)) + '</td><td class="r">' + n0(perJenis.reduce((n, x) => n + x.hps, 0)) + '</td><td></td><td></td></tr>') : kosong('Belum ada data pengajuan.'),
       'Tidak termasuk paket berstatus Ditolak / Penyedia Ditolak.'));
   }
@@ -4197,6 +4271,15 @@ function bangunLaporan(o) {
     bagian.push(sec('Daftar Paket Pengajuan' + (o.statusDaftar ? ' &mdash; ' + KEL[o.statusDaftar][0] : ''), rows.length ? tabelPaket(rows) : kosong('Tidak ada paket pada filter ini.')));
   }
 
+  const pos = k => { const i = (o.urutan || []).indexOf(k); return i < 0 ? 99 : i; };
+  let urut = bagian.slice().sort((a, b) => pos(a.k) - pos(b.k));
+  const execPisah = o.halPertama && urut.length > 1 && urut.some(x => x.k === 'ringkasan');
+  if (execPisah) urut = urut.filter(x => x.k === 'ringkasan').concat(urut.filter(x => x.k !== 'ringkasan'));
+  const render = (x, n) => '<section class="lap-sec"><h2><span class="no">' + n + '</span>' + x.judul + '</h2>' + x.isi + (x.cat ? '<div class="lap-note">' + x.cat + '</div>' : '') + '</section>';
+  const isiLaporan = urut.map((x, i) => {
+    if (execPisah && i === 0) return '<div class="lap-exec">' + render(x, 1) + '<div class="lap-isi"><b>Rincian pada halaman berikutnya:</b><ol start="2">' + urut.slice(1).map(y => '<li>' + y.judul + '</li>').join('') + '</ol></div></div>';
+    return render(x, i + 1);
+  }).join('');
   const land = o.orient === 'landscape' || (o.orient === 'auto' && (B('daftar') || B('perlu')));
   const ttd = (o.jabatan || o.nama) ? '<div class="lap-ttd"><div><div>' + esc(o.kota) + ', ' + tgl + '</div><div style="font-weight:700">' + esc(o.jabatan) + '</div><div class="sp"></div>' +
     '<div style="font-weight:700;text-decoration:underline">' + esc(o.nama) + '</div>' + (o.nip ? '<div>NIP. ' + esc(o.nip) + '</div>' : '') + '</div></div>' : '';
@@ -4205,7 +4288,7 @@ function bangunLaporan(o) {
     '<div class="lap-judul"><h1>' + esc(o.judul) + '</h1>' + (o.sub ? '<div class="sub">' + esc(o.sub) + '</div>' : '') +
     '<div class="meta">Dicetak ' + tgl + ' pukul ' + jam + ' WIB &bull; Disusun oleh: ' + esc(state.username || '-') + '</div></div>' +
     (o.catatan ? '<div class="lap-catatan">' + esc(o.catatan) + '</div>' : '') +
-    bagian.join('') + ttd + '</div>';
+    isiLaporan + ttd + '</div>';
   return { html, land, footer: o.judul + ' - dicetak ' + tgl };
 }
 
@@ -4246,9 +4329,21 @@ $('#btnLaporan').addEventListener('click', () => { lapIsiForm(); modalBuka('#mod
 $('#btnLapPratinjau').addEventListener('click', () => lapBuat(false));
 $('#btnLapCetak').addEventListener('click', () => lapBuat(true));
 $('#modalLaporan').addEventListener('click', e => {
+  const g = e.target.closest('[data-lap-geser]');
+  if (g) { const it = g.closest('.lap-urut-item'), arah = +g.dataset.lapGeser, sb = arah < 0 ? it.previousElementSibling : it.nextElementSibling;
+    if (sb) { arah < 0 ? sb.before(it) : sb.after(it); lapNomori(); } return; }
   const b = e.target.closest('[data-lap-pilih]'); if (!b) return;
+  if (b.dataset.lapPilih === 'reset') { const dipilih = Array.from(document.querySelectorAll('#lapBagian input:checked')).map(i => i.value); return lapIsiUrutan(LAP_AWAL.urutan, dipilih); }
   document.querySelectorAll('#lapBagian input').forEach(i => { i.checked = b.dataset.lapPilih === 'semua'; });
 });
+(function () {
+  const wadah = $('#lapBagian'); let seret = null;
+  wadah.addEventListener('dragstart', e => { seret = e.target.closest('.lap-urut-item'); if (seret) { seret.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; } });
+  wadah.addEventListener('dragend', () => { if (seret) seret.classList.remove('dragging'); seret = null; lapNomori(); });
+  wadah.addEventListener('dragover', e => { if (!seret) return; e.preventDefault();
+    const t = e.target.closest('.lap-urut-item'); if (!t || t === seret) return;
+    const r = t.getBoundingClientRect(); (e.clientY - r.top) > r.height / 2 ? t.after(seret) : t.before(seret); });
+})();
 $('#laporanCetak').addEventListener('click', e => {
   const b = e.target.closest('[data-lap]'); if (!b) return;
   if (b.dataset.lap === 'cetak') window.print();
