@@ -1495,6 +1495,15 @@
         <div class="set-row"><div><div class="t">Atur ulang warna</div><div class="d">Kembalikan warna tab dan sidebar ke bawaan.</div></div>
           <button type="button" class="btn btn-line btn-sm" id="btnResetWarna"><i class="bi bi-arrow-counterclockwise me-1"></i>Reset</button></div>
         <div class="set-row"><div><div class="t">Akun</div><div class="d" id="setAkun"></div></div></div>
+        <div class="set-col" id="setPassWrap" style="display:none"><div class="t">Ganti password</div><div class="d">Minimal 8 karakter.</div>
+          <label class="small-note d-block mt-2" for="gpLama">Password saat ini</label>
+          <input class="form-control" id="gpLama" type="password" autocomplete="current-password">
+          <label class="small-note d-block mt-2" for="gpBaru">Password baru</label>
+          <input class="form-control" id="gpBaru" type="password" autocomplete="new-password">
+          <label class="small-note d-block mt-2" for="gpUlang">Ulangi password baru</label>
+          <input class="form-control" id="gpUlang" type="password" autocomplete="new-password">
+          <div class="small mt-2" id="gpInfo" role="status"></div>
+          <button type="button" class="btn btn-ok btn-sm mt-2" id="btnGantiPass"><i class="bi bi-key me-1"></i>Simpan password baru</button></div>
       </div>
       <div class="modal-footer"><button type="button" class="btn btn-line btn-sm" data-bs-dismiss="modal">Tutup</button></div>
     </div>
@@ -4713,8 +4722,36 @@ function bukaPengaturan() {
   segAktif('#setTema', 'data-set-tema', document.documentElement.getAttribute('data-bs-theme') === 'light' ? 'light' : 'dark');
   segAktif('#setView', 'data-set-view', state.view);
   $('#setAkun').textContent = (state.satker ? state.satker + ' | ' : '') + (state.username || '') + (state.email ? ' | ' + state.email : '');
+  $('#setPassWrap').style.display = isPP(state.role) ? '' : 'none';
+  ['#gpLama', '#gpBaru', '#gpUlang'].forEach(x => { $(x).value = ''; });
+  $('#gpInfo').textContent = '';
   modalBuka('#modalPengaturan');
 }
+// Ganti password (Pejabat Pengadaan): verifikasi password lama dulu, baru simpan di Firebase Auth
+$('#btnGantiPass').addEventListener('click', async () => {
+  const lama = $('#gpLama').value, baru = $('#gpBaru').value, ulang = $('#gpUlang').value;
+  const info = (teks, ok) => { const el = $('#gpInfo'); el.className = 'small mt-2 ' + (ok ? 'text-success' : 'text-danger'); el.textContent = teks; };
+  if (!lama || !baru || !ulang) return info('Isi ketiga kolom password.');
+  if (baru.length < 8) return info('Password baru minimal 8 karakter.');
+  if (baru !== ulang) return info('Ulangan password baru tidak sama.');
+  if (baru === lama) return info('Password baru harus berbeda dari password saat ini.');
+  const user = fbAuth.currentUser;
+  if (!user) return info('Sesi login berakhir. Silakan keluar lalu masuk kembali.');
+  const btn = $('#btnGantiPass'); busy(btn, true, 'Menyimpan'); info('');
+  try {
+    await user.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(user.email, lama));
+    await user.updatePassword(baru);
+    ['#gpLama', '#gpBaru', '#gpUlang'].forEach(x => { $(x).value = ''; });
+    info('Password berhasil diganti. Gunakan password baru saat masuk berikutnya.', true);
+  } catch (e) {
+    const c = e.code || '';
+    info(/wrong-password|invalid-credential|invalid-login/.test(c) ? 'Password saat ini salah.'
+      : c === 'auth/weak-password' ? 'Password baru terlalu lemah.'
+      : c === 'auth/too-many-requests' ? 'Terlalu banyak percobaan. Coba lagi beberapa menit lagi.'
+      : c === 'auth/network-request-failed' ? 'Koneksi terputus. Periksa internet lalu coba lagi.'
+      : 'Password gagal diganti (' + (c || e.message) + ').');
+  } finally { busy(btn, false); }
+});
 $('#btnSide').addEventListener('click', () => $('#appView').classList.toggle('side-open'));
 $('#sideBackdrop').addEventListener('click', tutupSide);
 document.addEventListener('click', e => {
