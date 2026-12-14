@@ -1647,7 +1647,7 @@ const JENIS_DOK = { kak: 'KAK / Spesifikasi teknis', hps: 'HPS', surat: 'Surat P
 const DOK_PENDEK = { kak: 'KAK', hps: 'HPS', surat: 'Surat Permohonan', justifikasi: 'Justifikasi PPK', analisis: 'Analisis Pasar' };
 
 // Fitur revisi: KAK, HPS, Formulir / Kertas Kerja, Calon Penyedia
-const ITEM_TOLAK = { penyedia: 'Calon penyedia', link: 'Link katalog', kak: 'KAK / Spesifikasi teknis', hps: 'HPS', formulir: 'Data Formulir / Kertas Kerja' };
+const ITEM_TOLAK = { penyedia: 'Calon penyedia', link: 'Link katalog', kak: 'KAK / Spesifikasi teknis', hps: 'HPS', formulir: 'Data Formulir / Kertas Kerja', surat: 'Surat Permohonan', justifikasi: 'Justifikasi PPK', analisis: 'Analisis Pasar' };
 const MAKS_MB = 10, EKSTENSI_OK = ['pdf', 'doc', 'docx', 'xls', 'xlsx'];
 const SESSION_KEY = 'pengajuan_sesi';
 
@@ -3242,9 +3242,11 @@ function aksiKartu(p) {
     const dis = !p.DokLengkap ? 'disabled title="Dokumen wajib belum lengkap"' : '';
     const isTahap2 = p.Status === 'Menunggu Verifikasi Tahap 2' || p.Status === 'Revisi Dokumen' || p.Status === 'Lolos Tahap 1';
     return (isTahap2
-      ? '<button class="btn btn-sm btn-ok" data-act="Tahap2_Setuju" data-id="' + id + '" ' + dis + '><i class="bi bi-check-all me-1"></i>Setujui Final</button>' +
-        '<button class="btn btn-sm btn-line" data-act="Tahap2_Revisi" data-id="' + id + '"><i class="bi bi-pencil me-1"></i>Minta Revisi</button>' +
-        '<button class="btn btn-sm btn-quiet" data-act="Tahap2_Tolak" data-id="' + id + '"><i class="bi bi-trash me-1"></i>Tolak</button>'
+      ? '<button class="btn btn-sm btn-ok" data-act="Tahap2_Setuju" data-id="' + id + '" ' + dis + '><i class="bi bi-check-all me-1"></i>Setujui Pengajuan</button>' +
+        '<button class="btn btn-sm btn-warn" data-act="Tahap2_Revisi" data-id="' + id + '"><i class="bi bi-pencil-square me-1"></i>Revisi Dokumen</button>' +
+        '<button class="btn btn-sm btn-quiet" data-act="Tahap2_Tolak" data-id="' + id + '"><i class="bi bi-trash me-1"></i>Tolak</button>' +
+        (p.DokLengkap ? '' : '<div class="small-note w-100 text-warning">Setujui terkunci: dokumen wajib atau metode belum lengkap.</div>') +
+        (p.Status === 'Revisi Dokumen' ? '<div class="small-note w-100">Menunggu OPD memperbaiki dan mengirim ulang dokumen.</div>' : '')
       : '') +
       '<button class="btn btn-sm btn-line" data-act="cetak-kertas" data-id="' + id + '" title="Lihat / Cetak Kertas Kerja"><i class="bi bi-printer me-1 text-warning"></i>Kertas Kerja</button>' +
       '<button class="btn btn-sm btn-line" data-act="klarif" data-id="' + id + '"><i class="bi bi-chat-left-text"></i></button>';
@@ -3292,7 +3294,7 @@ function kelasBaris(st) {
 }
 function tabelList(list) {
   if (!list.length) return '<div class="empty"><i class="bi bi-inbox"></i>' + (state.filter || state.cari ? 'Tidak ada pengajuan yang cocok.' : 'Belum ada pengajuan dari OPD Anda.') + '</div>';
-  return '<div class="table-responsive"><table class="tbl lv"><thead><tr><th>No</th><th>Paket</th><th>Penyedia</th><th>Dokumen</th><th style="text-align:right">HPS</th><th>Status</th><th style="text-align:right">Aksi</th></tr></thead><tbody>' +
+  return '<div class="table-responsive"><table class="tbl lv"><thead><tr><th>No</th><th>Paket</th><th>Penyedia</th><th>Dokumen</th><th style="text-align:right">HPS</th><th>Status</th>' + (isPokja(state.role) ? '' : '<th style="text-align:right">Aksi</th>') + '</tr></thead><tbody>' +
     list.map((p, i) => '<tr class="' + kelasBaris(p.Status) + '">' +
       '<td>' + (i + 1) + '</td>' +
       '<td style="min-width:260px"><div class="lv-nama">' + esc(p.Nama_Paket) + '</div>' +
@@ -3301,12 +3303,13 @@ function tabelList(list) {
         (!isOpd(state.role) && p.PokjaDitugaskan ? '<div class="lv-sub">' + esc(namaVerif(p.Jalur.verif)) + ': <b>' + esc(p.PokjaDitugaskan) + '</b></div>' : '') +
         '<div class="lv-sub">Tahap 2: ' + esc(namaVerif(p.Jalur.verif)) + ', transaksi: ' + esc(namaPelaksana(p.Jalur)) + (p.Metode ? ', metode: ' + esc(p.Metode) : '') + '</div>' +
         (urlAman(p.Link_Katalog) ? '<div class="lv-sub"><a class="lv-link" href="' + esc(String(p.Link_Katalog).trim()) + '" target="_blank" rel="noopener noreferrer" title="Buka link katalog"><i class="bi bi-box-arrow-up-right"></i> Link katalog</a></div>' : '') +
-        bannerUndangan(p) + catatanBox(p) + '</td>' +
+        bannerUndangan(p) + catatanBox(p) +
+        (isPokja(state.role) ? '<div class="lv-acts mt-2" style="justify-content:flex-start">' + aksiKartu(p) + '</div>' : '') + '</td>' +
       '<td>' + esc(p.Calon_Penyedia) + (isNonUmkk(p.Calon_Penyedia) ? '<span class="badge bg-primary-subtle text-primary ms-1">Non UMKK</span>' : '<span class="badge bg-warning-subtle text-warning ms-1">UMKK</span>') + '</td>' +
       '<td><div class="dchips lv-dok">' + dokChips(p, true) + '</div></td>' +
       '<td class="num">' + rp(p.Nilai_HPS) + '</td>' +
       '<td>' + badgeStatus(p.Status) + '</td>' +
-      '<td><div class="lv-acts">' + aksiKartu(p) + '</div></td>' +
+      (isPokja(state.role) ? '' : '<td><div class="lv-acts">' + aksiKartu(p) + '</div></td>') +
     '</tr>').join('') + '</tbody></table></div>';
 }
 
@@ -5640,7 +5643,7 @@ function renderItemAksi(tampil, tahap1) {
   // Fitur 5: Tanpa link katalog
   // Calon penyedia hanya dinilai Admin (Tahap 1); Pokja hanya memeriksa dokumen (KAK, HPS, Formulir)
   // Perbaikan Tahap 1 (Admin) boleh menandai penyedia & link katalog; Tahap 2 (Pokja) hanya dokumen
-  box.innerHTML = Object.keys(ITEM_TOLAK).filter(k => tahap1 || (k !== 'penyedia' && k !== 'link')).map(k =>
+  box.innerHTML = Object.keys(ITEM_TOLAK).filter(k => tahap1 ? ['surat', 'justifikasi', 'analisis'].indexOf(k) < 0 : (k !== 'penyedia' && k !== 'link')).map(k =>
     '<div class="item-row"><div class="form-check"><input class="form-check-input" type="checkbox" id="it-' + k + '" data-item="' + k + '"><label class="form-check-label" for="it-' + k + '">' + esc(ITEM_TOLAK[k]) + '</label></div>' +
     '<textarea class="form-control item-alasan" id="ia-' + k + '" rows="2" style="display:none" placeholder="Catatan/alasan perbaikan..."></textarea></div>').join('');
 }
