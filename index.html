@@ -1319,6 +1319,12 @@
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
       <div class="modal-body">
+        <div id="dokBanner" class="alert alert-warning py-2 px-3 small" style="display:none"></div>
+        <div class="fld mb-3" id="dokMetodeWrap" style="display:none">
+          <label for="dokMetode">Metode pemilihan penyedia</label>
+          <select class="form-select" id="dokMetode"></select>
+          <div class="small-note mt-1" id="dokMetodeNote"></div>
+        </div>
         <div id="dokList"></div>
         <div class="small-note mt-3">Unggah berkas atau tempel tautan Google Drive. Berkas baru menggantikan yang lama.</div>
       </div>
@@ -1427,6 +1433,7 @@
           <li>Klik <b>Ajukan paket baru</b> (di beranda atau sidebar).</li>
           <li>Isi nama paket, calon penyedia (ketik untuk mencari), link katalog penyedia, nilai HPS, pagu anggaran, jenis tenaga alih daya, dan jumlah tenaga. Kode RUP bersifat opsional.</li></ul></div></div>
         <div class="guide-step"><div class="guide-no">3</div><div><h6>Lengkapi dokumen KAK dan HPS</h6><ul>
+          <li>Setelah paket <b>lolos Verifikasi Tahap 1</b>, kartu paket menampilkan peringatan <b>Wajib dilengkapi</b>. Klik <b>Unggah dokumen wajib</b> untuk memilih metode (Negosiasi atau Minikompetisi, bila berlaku) dan mengunggah Surat Permohonan, Analisis Pasar, atau Justifikasi PPK sesuai jalur paket.</li>
           <li>Kedua dokumen wajib. Unggah berkas (maksimal 10 MB per berkas) atau isi tautan dokumen.</li>
           <li>Berkas yang sudah ada tampil sebagai tombol KAK dan HPS di daftar pengajuan; klik untuk mengunduh.</li>
           <li>Untuk mengganti berkas, klik <b>Ganti berkas</b> atau <b>Lengkapi berkas</b>.</li></ul></div></div>
@@ -1437,7 +1444,7 @@
           <li><b>Penyedia Ditolak</b>: klik <b>Ganti Penyedia</b> dan pilih penyedia lain.</li>
           <li><b>Menunggu Verifikasi Tahap 2</b>: dokumen sedang diperiksa Pokja atau Pejabat Pengadaan sesuai jalur pengadaan paket.</li>
           <li><b>Revisi</b>: Admin meminta perbaikan pada Tahap 1. Klik <b>Perbaiki</b> untuk mengganti penyedia, link katalog, data paket, atau berkas, lalu klik <b>Kirim ulang revisi</b>.</li>
-          <li><b>Revisi Dokumen</b>: klik <b>Perbaiki</b> atau <b>Ganti berkas</b>, lalu kirim ulang.</li>
+          <li><b>Revisi Dokumen</b>: verifikator Tahap 2 meminta perbaikan dokumen. Klik <b>Perbaiki dokumen</b>, lalu <b>Kirim ulang</b>. Paket tetap di Tahap 2 dan kembali ke verifikator yang sama, tanpa melalui Admin. Gunakan tombol <b>Klarifikasi</b> untuk berdiskusi langsung dengannya.</li>
           <li><b>Disetujui</b> atau <b>Ditolak</b>: hasil akhir pengajuan.</li></ul></div></div>
         <div class="guide-step"><div class="guide-no">6</div><div><h6>Klarifikasi dan notifikasi</h6><p>Gunakan tombol <b>Klarifikasi</b> untuk berkomunikasi dengan verifikator. Perkembangan pengajuan muncul di ikon lonceng pada bagian atas.</p></div></div>
         <div class="guide-step"><div class="guide-no">7</div><div><h6>Lupa password</h6><p>Di halaman masuk, klik <b>Lupa password?</b>, masukkan email terdaftar, lalu isi kode verifikasi 6 digit dan password baru.</p></div></div>
@@ -1785,6 +1792,14 @@ function dokWajibDari(j, metode) {
   if (!j.kons && j.payung && (metode || '') === 'Negosiasi') w.push('justifikasi');
   return w;
 }
+// Dokumen tambahan jalur (Surat Permohonan, Analisis Pasar, Justifikasi PPK) dan metode baru wajib setelah paket lolos Tahap 1.
+// Pada Tahap 1 OPD hanya mengunggah KAK dan HPS.
+const STATUS_DOK_TAHAP2 = ['Lolos Tahap 1', 'Menunggu Verifikasi Tahap 2', 'Revisi Dokumen'];
+const STATUS_OPD_DOK_TAMBAHAN = ['Lolos Tahap 1', 'Menunggu Verifikasi Tahap 2']; // OPD hanya boleh menambah dokumen tambahan
+// Selama paket berada di Tahap 2 (termasuk Revisi Dokumen) OPD berkomunikasi langsung dengan verifikator Tahap 2 dan tidak dibatasi periode
+const STATUS_OPD_TAHAP2 = ['Lolos Tahap 1', 'Menunggu Verifikasi Tahap 2', 'Revisi Dokumen'];
+const metodeEfektif = (j, metode) => j.kons ? null : (j.metode || metode || null);
+const dokWajibFase = (status, j, metode) => STATUS_DOK_TAHAP2.indexOf(status) >= 0 ? dokWajibDari(j, metodeEfektif(j, metode)) : ['kak', 'hps'];
 const dokWajibItem = p => { const j = jalurDari(p.Jenis_Tenaga_Alih_Daya, p.Calon_Penyedia, p.Nilai_HPS); return dokWajibDari(j, p.Metode || j.metode); };
 const namaPelaksana = j => j.pelaksana === 'PPK' ? 'PPK' : namaVerif(j.pelaksana);
 const ketJalur = j => j.label + '. Verifikasi Tahap 2 oleh ' + namaVerif(j.verif) + '. Transaksi dilakukan oleh ' + (j.pelaksana === 'PPK' ? 'PPK' : namaVerif(j.pelaksana)) + '.';
@@ -2244,7 +2259,8 @@ const api = async (fn, ...args) => {
           const ko = p.opd_pengaju || '-'; (opd[ko] = opd[ko] || { nama: ko, jumlah: 0, hps: 0 }); opd[ko].jumlah++; opd[ko].hps += h;
           const kj = p.jenis_tenaga_alih_daya || '-'; (jenis[kj] = jenis[kj] || { nama: kj, jumlah: 0, hps: 0 }); jenis[kj].jumlah++; jenis[kj].hps += h;
           { const jl = jalurDari(p.jenis_tenaga_alih_daya, p.calon_penyedia, p.nilai_hps);
-            if (!dokWajibDari(jl, p.metode || jl.metode).every(k => p['dokumen_' + k])) dokKurang++; }
+            const mt = metodeEfektif(jl, p.metode), t2 = STATUS_DOK_TAHAP2.indexOf(p.status) >= 0;
+            if (!dokWajibFase(p.status, jl, mt).every(k => p['dokumen_' + k]) || (t2 && jl.metodePilih && !mt)) dokKurang++; }
           if (p.pokja_ditugaskan && STATUS_TAHAP1.indexOf(p.status) < 0 && p.status !== 'Disetujui') diPokja++;
         });
         const opdSemua = Object.values(opd).sort((a, b) => b.hps - a.hps);
@@ -2299,8 +2315,9 @@ const api = async (fn, ...args) => {
         const dok = {}, rawDok = {};
         JENIS_DOK_SEMUA.forEach(k => { const v = p['dokumen_' + k]; rawDok[k] = v || null; dok[k] = v ? v.split('|')[1] : null; });
         const jl = jalurDari(p.jenis_tenaga_alih_daya, p.calon_penyedia, p.nilai_hps);
-        const metode = p.metode || jl.metode || null;
-        const dokWajib = dokWajibDari(jl, metode);
+        const metode = metodeEfektif(jl, p.metode);
+        const tahap2Dok = STATUS_DOK_TAHAP2.indexOf(p.status) >= 0;
+        const dokWajib = dokWajibFase(p.status, jl, metode);
         return {
           ID_Pengajuan           : p._id,
           Timestamp              : tsToStr(p.created_at),
@@ -2329,7 +2346,10 @@ const api = async (fn, ...args) => {
           DokWajib               : dokWajib,
           Metode                 : metode,
           Jalur                  : jl,
-          DokLengkap             : dokWajib.every(k => !!dok[k]),
+          DokWajibTahap2         : dokWajibDari(jl, metode),
+          Tahap2Dok              : tahap2Dok,
+          PerluMetode            : tahap2Dok && jl.metodePilih && !metode,
+          DokLengkap             : dokWajib.every(k => !!dok[k]) && !(tahap2Dok && jl.metodePilih && !metode),
           RawDok                 : rawDok
         };
       });
@@ -2404,9 +2424,7 @@ const api = async (fn, ...args) => {
       const newId = d.id || await buatIdPengajuan();
       const dk = d.dokumen || {};
       const jlS = jalurDari(d.jenis, d.penyedia, d.nilai);
-      const metodeS = jlS.metode || d.metode || null;
-      if (jlS.metodePilih && METODE_LIST.indexOf(metodeS) < 0) return { ok: false, message: 'Pilih metode pemilihan penyedia (Negosiasi atau Minikompetisi).' };
-      const kurangDokS = dokWajibDari(jlS, metodeS).filter(k => !dk[k]);
+      const kurangDokS = ['kak', 'hps'].filter(k => !dk[k]);
       if (kurangDokS.length) return { ok: false, message: 'Dokumen wajib belum lengkap: ' + kurangDokS.map(k => DOK_PENDEK[k]).join(', ') + '.' };
 
       const refBaru = fbDb.collection('pengajuan').doc(newId);
@@ -2426,9 +2444,6 @@ const api = async (fn, ...args) => {
         tahap                 : 1,
         created_at            : firebase.firestore.FieldValue.serverTimestamp()
       };
-      // Dokumen dan metode tambahan hanya dicatat bila berlaku untuk jalur paket ini
-      ['surat', 'justifikasi', 'analisis'].forEach(k => { if (dk[k] && dokWajibDari(jlS, metodeS).indexOf(k) >= 0) dataBaru['dokumen_' + k] = dk[k]; });
-      if (!jlS.kons && metodeS) dataBaru.metode = metodeS;
       await fbDb.runTransaction(async tx => {
         if ((await tx.get(refBaru)).exists) throw new Error('Nomor pengajuan ' + newId + ' sudah terpakai. Silakan kirim ulang.');
         tx.set(refBaru, dataBaru);
@@ -2497,15 +2512,12 @@ const api = async (fn, ...args) => {
       const lamaR = snapR.data();
       if (!state.ref) await muatReferensi();
       const jlR = jalurDari(d.jenis, d.penyedia, d.nilai);
-      const metodeR = jlR.metode || d.metode || null;
-      if (jlR.metodePilih && METODE_LIST.indexOf(metodeR) < 0) return { ok: false, message: 'Pilih metode pemilihan penyedia (Negosiasi atau Minikompetisi).' };
-      const kurangDokR = dokWajibDari(jlR, metodeR).filter(k => !lamaR['dokumen_' + k]);
+      const kurangDokR = ['kak', 'hps'].filter(k => !lamaR['dokumen_' + k]);
       if (kurangDokR.length) return { ok: false, message: 'Dokumen wajib belum lengkap: ' + kurangDokR.map(k => DOK_PENDEK[k]).join(', ') + '.' };
       const updR = {
         nama_paket: d.nama, calon_penyedia: d.penyedia, nilai_hps: d.nilai,
         jenis_tenaga_alih_daya: d.jenis, jumlah_tenaga: d.jumlah, link_katalog: d.link,
         kode_rup: d.rup || null, pagu_anggaran: d.pagu || null,
-        metode: jlR.kons ? null : metodeR,
         status: 'Menunggu Verifikasi Tahap 1', catatan_umum: '', catatan_item: {}
       };
       // Catat apa saja yang diubah OPD agar verifikator mudah memeriksa ulang
@@ -2571,7 +2583,11 @@ const api = async (fn, ...args) => {
       const kOpd = 'satker:' + pd.opd_pengaju;
       if (statusBaru === 'Menunggu Verifikasi Tahap 2') {
         await buatNotif([opsi && opsi.pokja ? 'user:' + opsi.pokja : null], info, 'info', 'Paket baru untuk diverifikasi');
-        await buatNotif([kOpd], info, 'info', 'Lolos Tahap 1, menunggu verifikasi Tahap 2 oleh ' + namaVerif(jlU.verif));
+        const tambahan = dokWajibDari(jlU, metodeEfektif(jlU, pd.metode)).filter(k => k !== 'kak' && k !== 'hps' && !pd['dokumen_' + k]);
+        const perluMtd = jlU.metodePilih && !metodeEfektif(jlU, pd.metode);
+        const tugasOpd = (perluMtd || tambahan.length)
+          ? 'Segera lengkapi' + (perluMtd ? ' pilihan metode (Negosiasi/Minikompetisi)' : '') + (tambahan.length ? (perluMtd ? ' dan' : '') + ' unggah dokumen: ' + tambahan.map(k => DOK_PENDEK[k]).join(', ') : '') + ' lewat tombol Unggah dokumen wajib.' : '';
+        await buatNotif([kOpd], info, tugasOpd ? 'warning' : 'info', 'Lolos Tahap 1, menunggu verifikasi Tahap 2 oleh ' + namaVerif(jlU.verif), tugasOpd);
       } else if (statusBaru === 'Penyedia Ditolak') {
         await buatNotif([kOpd], info, 'danger', 'Penyedia ditolak, silakan ganti penyedia', catatan);
       } else if (statusBaru === 'Revisi') {
@@ -2588,6 +2604,7 @@ const api = async (fn, ...args) => {
       }
 
       let pesan = '[Status: ' + statusBaru + ']' + (catatan ? ' ' + catatan : '') + infoDelegasi +
+        (statusBaru === 'Menunggu Verifikasi Tahap 2' && (jlU.wajib.length > 2 || jlU.metodePilih) ? '\nOPD wajib melengkapi dokumen tambahan dan metode sesuai jalur: ' + jlU.label + '.' : '') +
         (statusBaru === 'Disetujui' ? '\nTransaksi dilakukan oleh ' + pelaksanaTxt + '.' : '');
       Object.keys(ITEM_TOLAK).forEach(k => { if (items[k]) pesan += '\n- ' + ITEM_TOLAK[k] + ': ' + items[k]; });
 
@@ -2654,9 +2671,35 @@ const api = async (fn, ...args) => {
     }
 
     /* ---- DOKUMEN (Supabase Storage & Tautan) — dipakai tombol "Lengkapi / Ganti berkas" ---- */
+    case 'kirimUlangTahap2': {
+      const [id] = args;
+      const ref = fbDb.collection('pengajuan').doc(id);
+      const pd = (await ref.get()).data() || {};
+      if (pd.status !== 'Revisi Dokumen') throw new Error('Paket ini tidak sedang dalam status Revisi Dokumen.');
+      if (!state.ref) await muatReferensi();
+      const jl = jalurDari(pd.jenis_tenaga_alih_daya, pd.calon_penyedia, pd.nilai_hps), mt = metodeEfektif(jl, pd.metode);
+      const kurang = dokWajibDari(jl, mt).filter(k => !pd['dokumen_' + k]);
+      if (kurang.length || (jl.metodePilih && !mt)) throw new Error('Lengkapi dulu: ' + (jl.metodePilih && !mt ? 'pilihan metode ' : '') + kurang.map(k => DOK_PENDEK[k]).join(', ') + '.');
+      await ref.update({ status: 'Menunggu Verifikasi Tahap 2' });
+      await ref.collection('klarifikasi').add({
+        pengirim: state.username, role: state.role,
+        pesan: '[Status: Menunggu Verifikasi Tahap 2] OPD telah memperbaiki dokumen dan mengirim ulang ke ' + namaVerif(jl.verif) + (pd.pokja_ditugaskan ? ' ' + pd.pokja_ditugaskan : '') + '.',
+        created_at: firebase.firestore.FieldValue.serverTimestamp()
+      });
+      const infoK = { id, nama: pd.nama_paket, opd: pd.opd_pengaju, kons: jl.kons };
+      if (pd.pokja_ditugaskan) await buatNotif(['user:' + pd.pokja_ditugaskan], infoK, 'info', 'OPD mengirim ulang dokumen revisi', 'Silakan verifikasi ulang paket ini.');
+      return { ok: true, message: 'Dokumen dikirim ulang ke ' + namaVerif(jl.verif) + (pd.pokja_ditugaskan ? ' ' + pd.pokja_ditugaskan : '') + '.' };
+    }
+    case 'simpanMetode': {
+      const [id, metode] = args;
+      if (METODE_LIST.indexOf(metode) < 0) throw new Error('Metode tidak valid.');
+      const tolak = await cekPeriodeDok(id); if (tolak) return tolak;
+      await fbDb.collection('pengajuan').doc(id).update({ metode });
+      return { ok: true };
+    }
     case 'unggahDokumen': {
       const [id, jenis, , file, onProg] = args;
-      if (isOpd(state.role)) { const k = ketPeriode(await api('getPeriode')); if (!k.buka) return { ok: false, message: k.pesan }; }
+      { const tolak = await cekPeriodeDok(id); if (tolak) return tolak; }
       try {
         const up = await uploadKeDrive(id, jenis, file, onProg);
         try {
@@ -2670,7 +2713,7 @@ const api = async (fn, ...args) => {
     }
     case 'tautanDokumen': {
       const [id, jenis, tautan] = args;
-      if (isOpd(state.role)) { const k = ketPeriode(await api('getPeriode')); if (!k.buka) return { ok: false, message: k.pesan }; }
+      { const tolak = await cekPeriodeDok(id); if (tolak) return tolak; }
       if (!urlAman(tautan)) throw new Error('Tautan harus diawali http:// atau https://.');
       await fbDb.collection('pengajuan').doc(id).update({ [kolomDok(jenis)]: 'link:' + tautan + '|Tautan Dokumen' });
       return { ok: true, nama: 'Tautan Dokumen' };
@@ -3148,6 +3191,16 @@ function aksiKartu(p) {
     let html = '<button class="btn btn-sm btn-line" data-act="cetak-kertas" data-id="' + id + '" title="Cetak Kertas Kerja Hasil Formulir"><i class="bi bi-printer me-1 text-warning"></i>Cetak</button>' +
       '<button class="btn btn-sm btn-line" data-act="klarif" data-id="' + id + '"><i class="bi bi-chat-left-text me-1"></i>Klarifikasi</button>';
     
+    // Setelah lolos Tahap 1, dokumen tambahan tetap bisa diunggah walau periode pengajuan ditutup
+    const dokT2 = STATUS_OPD_TAHAP2.indexOf(p.Status) >= 0;
+    if (dokT2) {
+      html += '<button class="btn btn-sm ' + (p.DokLengkap ? 'btn-line' : 'btn-warn') + '" data-act="dok" data-id="' + id + '"><i class="bi bi-paperclip me-1"></i>' +
+        (p.Status === 'Revisi Dokumen' ? 'Perbaiki dokumen' : (p.DokLengkap ? 'Ganti dokumen tambahan' : 'Unggah dokumen wajib')) + '</button>';
+    }
+    // Revisi Dokumen dari Tahap 2: proses tetap di Tahap 2, kirim ulang langsung ke verifikator yang sama
+    if (p.Status === 'Revisi Dokumen') {
+      html += '<button class="btn btn-sm btn-main" data-act="kirimulangT2" data-id="' + id + '"' + (p.DokLengkap ? '' : ' disabled title="Lengkapi dokumen wajib terlebih dahulu"') + '><i class="bi bi-send-check me-1"></i>Kirim ulang ke ' + esc(namaVerif(p.Jalur.verif)) + '</button>';
+    }
     if (blokOpd(false)) {
       return html + '<span class="small-note ms-1"><i class="bi bi-lock-fill me-1"></i>Pengajuan dikunci di luar periode</span>';
     }
@@ -3157,12 +3210,12 @@ function aksiKartu(p) {
     }
 
     // Bisa ganti dokumen saat status awal atau revisi dokumen
-    const bisaDok = p.Status === 'Pending' || p.Status === 'Menunggu Verifikasi Tahap 1' || p.Status === 'Revisi Dokumen' || p.Status === 'Revisi';
+    const bisaDok = p.Status === 'Pending' || p.Status === 'Menunggu Verifikasi Tahap 1' || p.Status === 'Revisi';
     if (bisaDok) {
       html += '<button class="btn btn-sm ' + (p.DokLengkap ? 'btn-line' : 'btn-warn') + '" data-act="dok" data-id="' + id + '"><i class="bi bi-paperclip me-1"></i>' + (p.DokLengkap ? 'Ganti berkas' : 'Lengkapi berkas') + '</button>';
     }
 
-    if (p.Status === 'Revisi' || p.Status === 'Revisi Dokumen') {
+    if (p.Status === 'Revisi') {
       html += '<button class="btn btn-sm btn-main" data-act="edit" data-id="' + id + '"><i class="bi bi-pencil-square me-1"></i>Perbaiki</button>';
     }
     return html;
@@ -3220,6 +3273,9 @@ function kartu(p) {
       '</div>' +
       '<div class="p-meta">' + esc(p.Jenis_Tenaga_Alih_Daya) + badgeGrup(p.Konsolidasi) + '</div>' +
       '<div class="p-meta faint"><i class="bi bi-signpost-split me-1"></i>' + (p.Metode ? 'Metode: <b>' + esc(p.Metode) + '</b> &bull; ' : '') + 'Tahap 2: <b>' + esc(namaVerif(p.Jalur.verif)) + '</b> &bull; Transaksi: <b>' + esc(namaPelaksana(p.Jalur)) + '</b></div>' +
+      (isOpd(state.role) && p.Tahap2Dok && !p.DokLengkap
+        ? '<div class="alert alert-warning py-1 px-2 small mb-2"><i class="bi bi-exclamation-triangle me-1"></i><b>Wajib dilengkapi:</b> ' +
+          esc((p.PerluMetode ? ['pilihan metode'] : []).concat(p.DokWajib.filter(k => !p.Dok[k]).map(k => DOK_PENDEK[k])).join(', ')) + '</div>' : '') +
       (p.PokjaDitugaskan ? '<div class="p-meta"><i class="bi bi-person-check me-1 text-info"></i>' + esc(namaVerif(p.Jalur.verif)) + ' verifikator: <b>' + esc(p.PokjaDitugaskan) + '</b></div>' : '') +
       '<div class="p-meta faint">' + esc(p.ID_Pengajuan) + ', ' + esc(p.Timestamp) + '</div>' +
       bannerUndangan(p) +
@@ -4039,7 +4095,7 @@ async function exportCsvPengajuan(e) {
       p.verifikator_tahap1, tglCsv(ms(p.tgl_verifikasi_tahap1)), p.pokja_ditugaskan, p.verifikator_tahap2, tglCsv(ms(p.tgl_verifikasi_tahap2)),
       ada(p.dokumen_kak), ada(p.dokumen_hps), p.link_katalog, p.catatan_umum].concat((() => {
         const jl = jalurDari(p.jenis_tenaga_alih_daya, p.calon_penyedia, p.nilai_hps);
-        return [namaVerif(jl.verif), namaPelaksana(jl), p.metode || jl.metode || '', ada(p.dokumen_surat), ada(p.dokumen_justifikasi), ada(p.dokumen_analisis)];
+        return [namaVerif(jl.verif), namaPelaksana(jl), metodeEfektif(jl, p.metode) || '', ada(p.dokumen_surat), ada(p.dokumen_justifikasi), ada(p.dokumen_analisis)];
       })()));
     unduhCsv('data-pengajuan-' + tglCsv(Date.now()).slice(0, 10) + '.csv', [kepala].concat(baris));
     toast('CSV diunduh: ' + list.length + ' paket pengajuan.', 'success');
@@ -4704,7 +4760,10 @@ document.addEventListener('click', e => {
   const id = b.dataset.id, act = b.dataset.act;
   if (act === 'pokja-semua') { document.querySelectorAll('#listPokja .opd-group-card').forEach(c => { state.expandedOpd[c.id] = b.dataset.buka === '1'; }); return renderPokja(); }
   if (act === 'akun') return ubahAkun(b.dataset.user, b.dataset.status, b);
-  if (['baru', 'edit', 'dok', 'gantipen'].indexOf(act) >= 0 && blokOpd(true)) return;
+  const itDok = act === 'dok' ? state.list.find(x => x.ID_Pengajuan === id) : null;
+  const dokBebasPeriode = itDok && STATUS_OPD_TAHAP2.indexOf(itDok.Status) >= 0;
+  if (act === 'kirimulangT2') return kirimUlangTahap2(id, b);
+  if (['baru', 'edit', 'dok', 'gantipen'].indexOf(act) >= 0 && !dokBebasPeriode && blokOpd(true)) return;
   if (act === 'baru') { tutupSide(); return bukaForm(); }
   if (act === 'tabpen') return setTab('penyedia');
   if (act === 'refresh') { cacheBaca.clear(); return muatData(); }
@@ -5167,6 +5226,14 @@ function buatPanelUpload(anchor, pos) {
 }
 window.addEventListener('beforeunload', e => { if (state.uploading) { e.preventDefault(); e.returnValue = ''; } });
 
+// Penguncian periode tidak berlaku untuk dokumen tambahan setelah paket lolos Tahap 1
+async function cekPeriodeDok(id) {
+  if (!isOpd(state.role)) return null;
+  const st = ((await fbDb.collection('pengajuan').doc(id).get()).data() || {}).status;
+  if (STATUS_OPD_TAHAP2.indexOf(st) >= 0) return null;
+  const k = ketPeriode(await api('getPeriode'));
+  return k.buka ? null : { ok: false, message: k.pesan };
+}
 async function simpanDokumen(id, sumber, btn, jangkar) {
   const daftar = Object.keys(JENIS_DOK).filter(k => sumber[k]);
   for (const k of daftar) if (sumber[k].link && !urlAman(sumber[k].link)) throw new Error('Tautan ' + DOK_PENDEK[k] + ' harus diawali http:// atau https://.');
@@ -5270,30 +5337,17 @@ function jalurForm() {
   return jalurDari(jenis, peny, nilai);
 }
 function terapkanJalurForm() {
-  const j = jalurForm(), box = $('#blokJalur'), bm = $('#blokMetode'), sel = $('#fMetode');
-  let wajib = ['kak', 'hps'];
-  if (!j) { box.style.display = 'none'; bm.style.display = 'none'; sel.innerHTML = ''; }
+  const j = jalurForm(), box = $('#blokJalur');
+  $('#blokMetode').style.display = 'none'; // metode dipilih OPD setelah paket lolos Tahap 1
+  if (!j) box.style.display = 'none';
   else {
     box.style.display = '';
-    box.innerHTML = '<i class="bi bi-signpost-split me-1"></i><b>Jalur pengadaan:</b> ' + esc(j.label) + '.<br>Verifikasi Tahap 2: <b>' + esc(namaVerif(j.verif)) + '</b> &bull; Transaksi dilakukan oleh: <b>' + esc(namaPelaksana(j)) + '</b>';
-    if (j.kons) { bm.style.display = 'none'; sel.innerHTML = ''; }
-    else {
-      const cur = sel.value;
-      bm.style.display = '';
-      if (j.metode) {
-        sel.innerHTML = '<option value="' + esc(j.metode) + '">' + esc(j.metode) + '</option>'; sel.disabled = true;
-        $('#metodeNote').textContent = 'Paket Non Konsolidasi di atas Rp 200 Juta dengan penyedia di luar kontrak payung wajib melalui Minikompetisi.';
-      } else {
-        sel.disabled = false;
-        sel.innerHTML = '<option value="">— Pilih metode —</option>' + METODE_LIST.map(m => '<option value="' + m + '">' + m + '</option>').join('');
-        if (METODE_LIST.indexOf(cur) >= 0) sel.value = cur;
-        $('#metodeNote').textContent = j.payung ? 'Bila memilih Negosiasi, lampirkan Justifikasi PPK tentang penggunaan penyedia yang dipilih.' : 'Pilih Negosiasi atau Minikompetisi.';
-      }
-    }
-    wajib = dokWajibDari(j, sel.value || j.metode);
+    const tambahan = dokWajibDari(j, j.metode).filter(k => k !== 'kak' && k !== 'hps').map(k => DOK_PENDEK[k]);
+    box.innerHTML = '<i class="bi bi-signpost-split me-1"></i><b>Jalur pengadaan:</b> ' + esc(j.label) + '.<br>Verifikasi Tahap 2: <b>' + esc(namaVerif(j.verif)) + '</b> &bull; Transaksi dilakukan oleh: <b>' + esc(namaPelaksana(j)) + '</b>' +
+      ((tambahan.length || j.metodePilih) ? '<br><i class="bi bi-info-circle me-1"></i>Setelah paket lolos Verifikasi Tahap 1, Anda wajib ' + (j.metodePilih ? 'memilih metode pemilihan' + (tambahan.length ? ' dan ' : '') : '') + (tambahan.length ? 'mengunggah: ' + esc(tambahan.join(', ')) + (j.payung && !j.kons ? ' (Justifikasi PPK hanya bila memilih Negosiasi)' : '') : '') + '.' : '');
   }
-  document.querySelectorAll('#pickList [data-dokcol]').forEach(c => { c.hidden = wajib.indexOf(c.dataset.dokcol) < 0; });
-  if (!state.editingId) $('#fileBadge').textContent = 'Wajib: ' + wajib.map(k => DOK_PENDEK[k]).join(', ') + ' (Maks. 10 MB per berkas)';
+  document.querySelectorAll('#pickList [data-dokcol]').forEach(c => { c.hidden = c.dataset.dokcol !== 'kak' && c.dataset.dokcol !== 'hps'; });
+  if (!state.editingId) $('#fileBadge').textContent = 'Wajib: KAK, HPS (Maks. 10 MB per berkas)';
 }
 ['input', 'change'].forEach(ev => $('#formPengajuan').addEventListener(ev, e => { if (e.target.closest('#fPenyedia, #fPenyediaLain, #fJenis, #fJenisLain, #fHps, #fMetode')) terapkanJalurForm(); }));
 
@@ -5398,10 +5452,8 @@ function validasiForm(baru, sumber) {
   if (!(Number($('#fJumlah').value) >= 1)) tandaiErr($('#fJumlah'), W, err);
   if (!$('#fRup').value.trim()) tandaiErr($('#fRup'), W, err);
 
-  const jf = jalurForm();
-  if (jf && jf.metodePilih && !$('#fMetode').value) tandaiErr($('#fMetode'), P, err);
   {
-    const wajibV = jf ? dokWajibDari(jf, $('#fMetode').value || jf.metode) : ['kak', 'hps'];
+    const wajibV = ['kak', 'hps'];
     const adaV = state.editingId ? ((state.list.find(x => x.ID_Pengajuan === state.editingId) || {}).Dok || {}) : {};
     const kurang = wajibV.filter(k => !sumber[k] && !adaV[k]);
     if (kurang.length) {
@@ -5441,8 +5493,7 @@ async function kirimForm(konfirmasi) {
       // 1) Unggah berkas dulu. Jika gagal, pengajuan TIDAK dibuat (tidak ada kartu tanpa berkas).
       d.id = await buatIdPengajuan();
       d.dokumen = {};
-      const jfK = jalurForm();
-      const daftar = jfK ? dokWajibDari(jfK, d.metode || jfK.metode) : ['kak', 'hps'];
+      const daftar = ['kak', 'hps'];
       panel.init(daftar.map(k => ({ key: k, label: DOK_PENDEK[k], file: sumber[k].file || null })));
       state.uploading = true;
       for (let i = 0; i < daftar.length; i++) {
@@ -5523,20 +5574,58 @@ function htmlDetailPen(r) {
   return ringkas + items;
 }
 
+// Dokumen yang boleh diubah OPD pada status paket saat ini
+function dokBolehUbah(status) {
+  if (STATUS_OPD_DOK_TAMBAHAN.indexOf(status) >= 0) return ['surat', 'justifikasi', 'analisis'];
+  if (status === 'Revisi Dokumen') return JENIS_DOK_SEMUA.slice();
+  return ['kak', 'hps'];
+}
+function terapkanDokModal() {
+  const p = state.dokItem; if (!p) return;
+  const jl = p.Jalur, t2 = p.Tahap2Dok, sel = $('#dokMetode');
+  const perluPilih = t2 && jl.metodePilih;
+  $('#dokMetodeWrap').style.display = perluPilih ? '' : 'none';
+  const mt = perluPilih ? (sel.value || null) : metodeEfektif(jl, p.Metode);
+  const wajib = t2 ? dokWajibDari(jl, mt) : ['kak', 'hps'];
+  const boleh = dokBolehUbah(p.Status);
+  document.querySelectorAll('#dokList [data-dokcol]').forEach(c => { c.hidden = !(wajib.indexOf(c.dataset.dokcol) >= 0 && boleh.indexOf(c.dataset.dokcol) >= 0); });
+  const bn = $('#dokBanner'), kurang = wajib.filter(k => !p.Dok[k]).map(k => DOK_PENDEK[k]);
+  if (t2 && (kurang.length || (perluPilih && !mt))) {
+    bn.style.display = '';
+    bn.innerHTML = '<b>Wajib dilengkapi:</b> ' + (perluPilih && !mt ? 'pilihan metode' + (kurang.length ? ', ' : '') : '') + esc(kurang.join(', ')) + '. Paket belum dapat disetujui final sebelum semuanya lengkap.';
+  } else bn.style.display = 'none';
+}
+async function kirimUlangTahap2(id, btn) {
+  busy(btn, true, 'Mengirim');
+  try { const r = await call('kirimUlangTahap2', id); toast(r.message, 'success'); await muatData(); }
+  catch (e) { gagal(e); }
+  finally { busy(btn, false); }
+}
 function bukaDok(id) {
   const p = state.list.find(x => x.ID_Pengajuan === id); if (!p) return;
-  state.dokId = id;
+  state.dokId = id; state.dokItem = p;
   $('#dokInfo').textContent = id + ', ' + p.Nama_Paket;
-  $('#dokList').innerHTML = (p.DokWajib || ['kak', 'hps']).map(k => pickerHtml(k, 'fd', p.Dok[k])).join('');
+  $('#dokList').innerHTML = JENIS_DOK_SEMUA.map(k => '<div data-dokcol="' + k + '" hidden>' + pickerHtml(k, 'fd', p.Dok[k]) + '</div>').join('');
+  const sel = $('#dokMetode');
+  if (p.Tahap2Dok && p.Jalur.metodePilih) {
+    sel.innerHTML = '<option value="">— Pilih metode —</option>' + METODE_LIST.map(m => '<option value="' + m + '">' + m + '</option>').join('');
+    sel.value = p.Metode || '';
+    $('#dokMetodeNote').textContent = p.Jalur.payung ? 'Bila memilih Negosiasi, lampirkan Justifikasi PPK tentang penggunaan penyedia yang dipilih.' : 'Pilih Negosiasi atau Minikompetisi.';
+  } else sel.innerHTML = '';
+  terapkanDokModal();
   bootstrap.Modal.getOrCreateInstance($('#modalDok')).show();
 }
+$('#dokMetode').addEventListener('change', terapkanDokModal);
 $('#modalDok').addEventListener('hidden.bs.modal', () => document.querySelectorAll('#modalDok .upl-panel').forEach(x => x.remove()));
 $('#btnDokUnggah').addEventListener('click', async () => {
   const sumber = sumberDok($('#dokList'));
-  if (!Object.keys(sumber).length) { toast('Pilih dokumen minimal satu.', 'warning'); return; }
+  const p0 = state.dokItem, metodeBaru = ($('#dokMetodeWrap').style.display !== 'none') ? $('#dokMetode').value : '';
+  const metodeBerubah = metodeBaru && metodeBaru !== (p0 && p0.Metode);
+  if (!Object.keys(sumber).length && !metodeBerubah) { toast('Pilih dokumen atau metode yang akan disimpan.', 'warning'); return; }
   const btn = $('#btnDokUnggah'); busy(btn, true, 'Menyimpan');
   try {
-    await simpanDokumen(state.dokId, sumber, btn);
+    if (metodeBerubah) await call('simpanMetode', state.dokId, metodeBaru);
+    if (Object.keys(sumber).length) await simpanDokumen(state.dokId, sumber, btn);
     bootstrap.Modal.getOrCreateInstance($('#modalDok')).hide();
     toast('Dokumen berhasil disimpan.', 'success');
     await muatData();
