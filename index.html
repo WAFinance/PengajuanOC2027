@@ -2601,9 +2601,18 @@ const api = async (fn, ...args) => {
 
     /* ---- DELEGASI / GANTI POKJA (Admin) ---- */
     case 'delegasiPokja': {
-      const [id, pokja] = args;
+      const [id, pokja, catatanD] = args;
       if (!pokja) throw new Error('Pilih verifikator terlebih dahulu.');
       const ref = fbDb.collection('pengajuan').doc(id);
+      const pdl0 = (await ref.get()).data() || {};
+      if (!state.ref) await muatReferensi();
+      const jlD = jalurDari(pdl0.jenis_tenaga_alih_daya, pdl0.calon_penyedia, pdl0.nilai_hps);
+      // Verifikator baru harus akun aktif dengan peran sesuai jalur paket (Pokja atau Pejabat Pengadaan)
+      const qU = await fbDb.collection('users').where('username_lower', '==', String(pokja).toLowerCase()).limit(1).get();
+      const uD = qU.empty ? null : qU.docs[0].data();
+      if (!uD || uD.status !== 'Aktif' || uD.role !== jlD.verif) throw new Error('Akun ' + pokja + ' bukan ' + namaVerif(jlD.verif) + ' yang aktif.');
+      const lama = pdl0.pokja_ditugaskan || '';
+      if (lama === pokja) throw new Error('Paket ini sudah didelegasikan kepada ' + pokja + '.');
       await ref.update({
         pokja_ditugaskan: pokja,
         pokja_didelegasikan_oleh: state.username,
@@ -2611,12 +2620,15 @@ const api = async (fn, ...args) => {
       });
       await ref.collection('klarifikasi').add({
         pengirim: state.username, role: state.role,
-        pesan: '[Delegasi Tahap 2] Verifikasi dokumen pengajuan didelegasikan kepada: ' + pokja,
+        pesan: lama
+          ? '[Pergantian ' + namaVerif(jlD.verif) + '] Verifikasi Tahap 2 dialihkan dari ' + lama + ' kepada ' + pokja + '.' + (catatanD ? ' Catatan: ' + catatanD : '')
+          : '[Delegasi Tahap 2] Verifikasi dokumen pengajuan didelegasikan kepada: ' + pokja + (catatanD ? '. Catatan: ' + catatanD : ''),
         created_at: firebase.firestore.FieldValue.serverTimestamp()
       });
-      const pdl = (await ref.get()).data() || {};
-      await buatNotif(['user:' + pokja], { id, nama: pdl.nama_paket, opd: pdl.opd_pengaju, kons: isKonsolidasi(pdl.jenis_tenaga_alih_daya, pdl.calon_penyedia) }, 'info', 'Paket didelegasikan kepada Anda');
-      return { ok: true, message: 'Pengajuan ' + id + ' didelegasikan ke ' + pokja + '.' };
+      const infoD = { id, nama: pdl0.nama_paket, opd: pdl0.opd_pengaju, kons: jlD.kons };
+      await buatNotif(['user:' + pokja], infoD, 'info', 'Paket didelegasikan kepada Anda', catatanD || '');
+      if (lama) await buatNotif(['user:' + lama], infoD, 'warning', 'Delegasi paket dialihkan ke ' + pokja, 'Paket ini tidak lagi menjadi tanggung jawab Anda.');
+      return { ok: true, message: lama ? 'Pengajuan ' + id + ' dialihkan dari ' + lama + ' ke ' + pokja + '.' : 'Pengajuan ' + id + ' didelegasikan ke ' + pokja + '.' };
     }
 
     /* ---- KLARIFIKASI / CHAT ---- */
@@ -3164,8 +3176,8 @@ function aksiKartu(p) {
         '<button class="btn btn-sm btn-warn" data-act="Tahap1_Perbaiki" data-id="' + id + '" title="Kembalikan ke OPD untuk diperbaiki (ganti penyedia, link, data, atau berkas)"><i class="bi bi-pencil-square me-1"></i>Perbaiki</button>' +
         '<button class="btn btn-sm btn-no" data-act="Tahap1_Tolak" data-id="' + id + '" title="Tolak penyedia agar OPD mengganti penyedia"><i class="bi bi-x-circle me-1"></i>Tolak Penyedia</button>'
       : '') +
-      ((p.Status === 'Menunggu Verifikasi Tahap 2' || p.Status === 'Revisi Dokumen')
-        ? '<button class="btn btn-sm btn-line" data-act="delegasi" data-id="' + id + '" title="Delegasikan / ganti verifikator Tahap 2"><i class="bi bi-person-lines-fill me-1 text-info"></i>' + (p.PokjaDitugaskan ? 'Ganti verifikator' : 'Delegasikan') + '</button>'
+      ((p.Status === 'Menunggu Verifikasi Tahap 2' || p.Status === 'Revisi Dokumen' || p.Status === 'Lolos Tahap 1')
+        ? '<button class="btn btn-sm btn-line" data-act="delegasi" data-id="' + id + '" title="Delegasikan / ganti verifikator Tahap 2"><i class="bi bi-person-lines-fill me-1 text-info"></i>' + (p.PokjaDitugaskan ? 'Ganti ' + namaVerif(p.Jalur.verif) : 'Delegasikan') + '</button>'
         : '') +
       '<button class="btn btn-sm btn-line" data-act="cetak-kertas" data-id="' + id + '" title="Lihat / Cetak Kertas Kerja"><i class="bi bi-printer me-1 text-warning"></i>Kertas Kerja</button>' +
       '<button class="btn btn-sm btn-line text-warning" data-act="undangklarif" data-id="' + id + '" title="Kirim Undangan Klarifikasi Rapat"><i class="bi bi-envelope-paper me-1"></i>Undang</button>' +
@@ -3621,7 +3633,10 @@ function renderPokja() {
       '<div class="dp-item"><div class="dp-top"><div class="dp-opd">' + esc(it.opd) + '</div><div class="d-flex align-items-center gap-1">' + badgeGrup(it.kons) + badgeStatus(it.status) + '</div></div>' +
       '<div class="dp-nama">' + esc(it.nama) + '</div>' +
       '<div class="dp-grid"><div>ID: <b>' + esc(it.id) + '</b></div><div>Penyedia: <b>' + esc(it.penyedia) + '</b></div><div>Jenis: <b>' + esc(it.jenis) + '</b></div>' +
-      '<div>HPS: <b>' + rp(it.hps) + '</b></div><div>Jumlah: <b>' + esc(it.jumlah) + ' orang</b></div><div>Didelegasikan: <b>' + tgl(it.tgl) + '</b></div></div></div>').join('')
+      '<div>HPS: <b>' + rp(it.hps) + '</b></div><div>Jumlah: <b>' + esc(it.jumlah) + ' orang</b></div><div>Didelegasikan: <b>' + tgl(it.tgl) + '</b></div></div>' +
+      (['Menunggu Verifikasi Tahap 2', 'Revisi Dokumen', 'Lolos Tahap 1'].indexOf(it.status) >= 0
+        ? '<div class="mt-2"><button class="btn btn-sm btn-line" data-act="delegasi" data-id="' + esc(it.id) + '" title="Alihkan paket ini ke ' + esc(namaVerif(pk.role)) + ' lain"><i class="bi bi-arrow-left-right me-1 text-info"></i>Ganti ' + esc(namaVerif(pk.role)) + '</button></div>' : '') +
+      '</div>').join('')
       : '<div class="small-note">' + (q ? 'Tidak ada paket yang cocok.' : 'Belum ada paket yang didelegasikan.') + '</div>';
     return '<div class="opd-group-card" id="' + id + '"><div class="opd-header" data-toggle-opd="' + id + '">' +
       '<div class="opd-title-wrap"><div class="opd-badge-avatar">' + esc(inisial(pk.nama)) + '</div><div><div class="opd-name">' + esc(pk.nama) + (pk.role ? ' <span class="badge bg-secondary-subtle text-secondary ms-1">' + esc(pk.role) + '</span>' : '') + '</div>' +
@@ -5551,7 +5566,7 @@ async function isiPilihanPokja(terpilih, item) {
   const peran = item && item.Jalur ? item.Jalur.verif : 'Pokja', nv = namaVerif(peran);
   const daftar = (state.akun || []).filter(a => a.role === peran && a.status === 'Aktif');
   $('#aksiPokja').innerHTML = '<option value="">- Pilih ' + nv + ' -</option>' + daftar.map(a =>
-    '<option value="' + esc(a.username) + '"' + (a.username === terpilih ? ' selected' : '') + '>' + esc(a.username) + ' | ' + ((state.deleg[a.username] || []).length) + ' paket didelegasikan</option>').join('');
+    '<option value="' + esc(a.username) + '"' + (a.username === terpilih ? ' selected' : '') + '>' + esc(a.username) + (a.username === terpilih ? ' (saat ini)' : '') + ' | ' + ((state.deleg[a.username] || []).length) + ' paket didelegasikan</option>').join('');
   $('#aksiPokjaNote').textContent = daftar.length
     ? (item && item.Jalur ? item.Jalur.label + '. ' : '') + 'Verifikator Tahap 2 untuk paket ini adalah ' + nv + '. Transaksi dilakukan oleh ' + (item && item.Jalur ? namaPelaksana(item.Jalur) : '-') + '.'
     : 'Belum ada akun ' + nv + ' aktif. Buat akun ' + nv + ' di tab Kelola Pengguna terlebih dahulu.';
@@ -5599,8 +5614,16 @@ async function bukaAksi(id, statusBaru, customJudul) {
 }
 
 // Admin: delegasikan / ganti Pokja pada paket yang sudah lolos Tahap 1
+function itemDelegasiDariDaftar(id) {
+  for (const k of Object.keys(state.deleg || {})) {
+    const it = (state.deleg[k] || []).find(x => x.id === id);
+    if (it) return { ID_Pengajuan: it.id, Nama_Paket: it.nama, Calon_Penyedia: it.penyedia, Nilai_HPS: it.hps, Status: it.status,
+      PokjaDitugaskan: k, Jalur: jalurDari(it.jenis, it.penyedia, it.hps) };
+  }
+  return null;
+}
 async function bukaDelegasi(id) {
-  const p = state.list.find(x => x.ID_Pengajuan === id); if (!p) return;
+  const p = state.list.find(x => x.ID_Pengajuan === id) || itemDelegasiDariDaftar(id); if (!p) return;
   state.konfirmasiAksi = { id, status: p.Status, delegasiSaja: true };
   $('#aksiJudul').textContent = p.PokjaDitugaskan ? 'Ganti ' + namaVerif(p.Jalur.verif) + ' Verifikator' : 'Delegasikan ke ' + namaVerif(p.Jalur.verif);
   $('#aksiInfo').innerHTML = '<div class="fw-bold">' + esc(p.Nama_Paket) + '</div><div class="small-note text-muted">Penyedia: ' + esc(p.Calon_Penyedia) + ' &bull; HPS: ' + rp(p.Nilai_HPS) + (p.PokjaDitugaskan ? ' &bull; Verifikator saat ini: <b>' + esc(p.PokjaDitugaskan) + '</b>' : '') + '</div>';
@@ -5632,10 +5655,14 @@ $('#btnAksiOk').addEventListener('click', async () => {
   if (perluPokja && !pokja) { toast('Pilih verifikator Tahap 2 yang akan memeriksa dokumen.', 'warning'); $('#aksiPokja').focus(); return; }
   if (k.status === 'Revisi' && !catatan && !Object.keys(items).length) { toast('Isi catatan perbaikan atau centang item yang perlu diperbaiki agar OPD tahu apa yang harus diubah.', 'warning'); $('#aksiCatatan').focus(); return; }
   if (k.status === 'Penyedia Ditolak' && !catatan) { toast('Isi alasan penolakan penyedia agar OPD tahu yang perlu diganti.', 'warning'); $('#aksiCatatan').focus(); return; }
+  if (k.delegasiSaja) {
+    const pk = state.list.find(x => x.ID_Pengajuan === k.id) || itemDelegasiDariDaftar(k.id);
+    if (pk && pk.PokjaDitugaskan && pk.PokjaDitugaskan === pokja) { toast('Pilih ' + namaVerif(pk.Jalur.verif) + ' yang berbeda dari yang bertugas saat ini.', 'warning'); return; }
+  }
   const btn = $('#btnAksiOk'); busy(btn, true, 'Menyimpan');
   try {
     const res = k.delegasiSaja
-      ? await call('delegasiPokja', k.id, pokja)
+      ? await call('delegasiPokja', k.id, pokja, catatan)
       : await call('ubahStatus', k.id, k.status, catatan, items, perluPokja ? { pokja } : null);
     bootstrap.Modal.getOrCreateInstance($('#modalAksi')).hide();
     toast(res.message, 'success');
