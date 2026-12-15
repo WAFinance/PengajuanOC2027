@@ -3604,6 +3604,29 @@ function dKartu(judul, ikon, isi, kanan) {
 function dBar(teks, kanan, pct, cls) {
   return '<div class="hbar"><div class="hb-t"><span title="' + esc(teks) + '">' + esc(teks) + '</span><span>' + kanan + '</span></div><div class="hb-track"><div class="hb-fill ' + (cls || '') + '" style="width:' + Math.max(2, Math.min(100, pct)) + '%"></div></div></div>';
 }
+// Rekap penyedia -> OPD pengguna (tanpa paket Ditolak / Penyedia Ditolak)
+function rekapPenyediaOpd(semua) {
+  const peta = {};
+  (semua || []).forEach(p => {
+    if (p.status === 'Ditolak' || p.status === 'Penyedia Ditolak') return;
+    const nama = String(p.penyedia || '').trim() || '(Tanpa penyedia)';
+    const P = peta[normNama(nama)] = peta[normNama(nama)] || { nama, paket: 0, hps: 0, orang: 0, opd: {} };
+    const ko = p.opd || '-', O = P.opd[ko] = P.opd[ko] || { nama: ko, paket: 0, hps: 0, orang: 0, jenis: [] };
+    const orang = Number(p.jumlah) || 0;
+    P.paket++; P.hps += p.hps; P.orang += orang; O.paket++; O.hps += p.hps; O.orang += orang;
+    if (p.jenis && O.jenis.indexOf(p.jenis) < 0) O.jenis.push(p.jenis);
+  });
+  return Object.values(peta).map(P => ({ ...P, opd: Object.values(P.opd).sort((a, b) => b.hps - a.hps) })).sort((a, b) => b.hps - a.hps);
+}
+function kartuPenyediaOpd(d) {
+  const rows = rekapPenyediaOpd(d.semua);
+  const isi = rows.map(P => '<details class="border rounded p-2 mb-2"><summary><b>' + esc(P.nama) + '</b> <span class="small-note">&middot; ' + P.opd.length + ' OPD &middot; ' + P.paket + ' paket &middot; ' + P.orang.toLocaleString('id-ID') + ' orang &middot; ' + rp(P.hps) + '</span></summary>' +
+    '<div class="table-responsive mt-2"><table class="table table-sm mb-0"><thead><tr><th>OPD</th><th>Jenis tenaga</th><th class="text-end">Paket</th><th class="text-end">Orang</th><th class="text-end">Nilai HPS</th></tr></thead><tbody>' +
+    P.opd.map(o => '<tr><td>' + esc(o.nama) + '</td><td>' + esc(o.jenis.join(', ')) + '</td><td class="text-end">' + o.paket + '</td><td class="text-end">' + o.orang.toLocaleString('id-ID') + '</td><td class="text-end text-nowrap">' + rp(o.hps) + '</td></tr>').join('') +
+    '</tbody></table></div></details>').join('');
+  return '<div class="dcard c-12"><h5 class="mb-1"><i class="bi bi-building-check me-2"></i>Rekap Penyedia dan OPD Pengguna</h5><div class="small-note mb-3">Klik nama penyedia untuk melihat OPD yang menggunakannya. Paket ditolak tidak dihitung.</div>' +
+    (isi || '<div class="small-note">Belum ada data pengajuan.</div>') + '</div>';
+}
 function renderDash() {
   const g = $('#dashGrid'); if (!g || !state.role || state.tab !== 'dashboard') return;
   const d = state.dash;
@@ -3673,6 +3696,7 @@ function renderDash() {
   }
   if (admin) h += kartuPenyediaPaket();
   if (admin) h += '<div class="dcard c-12">' + kartuRekapOpd() + '</div>';
+  if (!opd) h += kartuPenyediaOpd(d);
   g.innerHTML = h;
 }
 
@@ -4318,13 +4342,14 @@ const LAP_BAGIAN = [
   ['opd', 'Nilai HPS per OPD', 'Seluruh OPD yang mengajukan'],
   ['jenis', 'Nilai HPS per jenis tenaga alih daya', 'Jumlah paket dan nilai HPS tiap jenis'],
   ['dapat', 'Penyedia yang mendapat paket &amp; nilai HPS', 'Daftar penyedia beserta jumlah paket dan total HPS'],
+  ['pakai', 'Rekap penyedia dan OPD pengguna', 'OPD yang menggunakan tiap penyedia, jumlah paket, tenaga, dan nilai HPS'],
   ['belum', 'Penyedia yang belum mendapat paket', 'Penyedia terdaftar yang belum memiliki paket'],
   ['kuota', 'Posisi penyedia UMKK terhadap batas 15 M', 'Persentase, sisa kuota, dan status tiap penyedia UMKK'],
   ['rekap', 'Status akun &amp; pengajuan OPD', 'OPD yang sudah mengajukan, punya akun, atau belum punya akun'],
   ['perlu', 'Pengajuan menunggu tindakan Admin', 'Paket yang menunggu verifikasi Tahap 1 / klarifikasi'],
   ['daftar', 'Daftar seluruh paket pengajuan', 'Rincian per paket (dapat difilter status)']
 ];
-const LAP_AWAL = { bagian: ['ringkasan', 'status', 'opd', 'jenis', 'dapat', 'belum', 'kuota'], judul: 'Laporan Pengajuan Belanja Tenaga Alih Daya', sub: '', unit: 'Bagian Pengadaan Barang dan Jasa Setda Kota Surakarta',
+const LAP_AWAL = { bagian: ['ringkasan', 'status', 'opd', 'jenis', 'dapat', 'pakai', 'belum', 'kuota'], judul: 'Laporan Pengajuan Belanja Tenaga Alih Daya', sub: '', unit: 'Bagian Pengadaan Barang dan Jasa Setda Kota Surakarta',
   kota: 'Surakarta', jabatan: '', nama: '', nip: '', orient: 'auto', statusDaftar: '', catatan: '',
   urutan: LAP_BAGIAN.map(b => b[0]), grafik: 'lengkap', halPertama: true };
 function lapUrutValid(u) {
@@ -4493,6 +4518,18 @@ function bangunLaporan(o) {
     const baris = perJenis.map((x, i) => '<tr><td class="c">' + (i + 1) + '</td><td>' + esc(x.nama) + '</td><td class="r">' + n0(x.jumlah) + '</td><td class="r">' + n0(x.hps) + '</td><td class="r">' + pct(x.hps, totalHps) + '</td><td>' + bar(x.hps, mx) + '</td></tr>');
     bagian.push(sec('Nilai HPS per Jenis Tenaga Alih Daya', perJenis.length ? grafikTop(perJenis, '#0f766e', 'jenis tenaga') + tabel([['No', 'c', '8mm'], ['Jenis tenaga'], ['Paket', 'r'], ['Nilai HPS (Rp)', 'r'], ['% total', 'r'], ['Proporsi', '', '24%']], baris,
       '<tr><td></td><td>Total</td><td class="r">' + n0(perJenis.reduce((n, x) => n + x.jumlah, 0)) + '</td><td class="r">' + n0(perJenis.reduce((n, x) => n + x.hps, 0)) + '</td><td></td><td></td></tr>') : kosong('Belum ada data pengajuan.'),
+      'Tidak termasuk paket berstatus Ditolak / Penyedia Ditolak.'));
+  }
+
+  if (B('pakai')) {
+    const rk = rekapPenyediaOpd(semua), baris = [];
+    rk.forEach((P, i) => {
+      baris.push('<tr style="font-weight:700;background:#eef2f7"><td class="c">' + (i + 1) + '</td><td colspan="2">' + esc(P.nama) + ' (' + P.opd.length + ' OPD)</td><td class="r">' + n0(P.paket) + '</td><td class="r">' + n0(P.orang) + '</td><td class="r">' + n0(P.hps) + '</td></tr>');
+      P.opd.forEach(x => baris.push('<tr><td></td><td>' + nm(x.nama) + '</td><td>' + esc(x.jenis.join(', ')) + '</td><td class="r">' + n0(x.paket) + '</td><td class="r">' + n0(x.orang) + '</td><td class="r">' + n0(x.hps) + '</td></tr>'));
+    });
+    const jml = k => n0(rk.reduce((n, P) => n + P[k], 0));
+    bagian.push(sec('Rekap Penyedia dan OPD Pengguna', rk.length ? tabel([['No', 'c', '8mm'], ['Penyedia / OPD'], ['Jenis tenaga'], ['Paket', 'r'], ['Orang', 'r'], ['Nilai HPS (Rp)', 'r']], baris,
+      '<tr><td></td><td colspan="2">Total</td><td class="r">' + jml('paket') + '</td><td class="r">' + jml('orang') + '</td><td class="r">' + jml('hps') + '</td></tr>') : kosong('Belum ada data pengajuan.'),
       'Tidak termasuk paket berstatus Ditolak / Penyedia Ditolak.'));
   }
 
