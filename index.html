@@ -2496,6 +2496,7 @@ const api = async (fn, ...args) => {
       const snapR = await refR.get();
       if (!snapR.exists) throw new Error('Pengajuan tidak ditemukan.');
       const lamaR = snapR.data();
+      if (lamaR.status !== 'Revisi') return { ok: false, message: 'Status paket sudah berubah menjadi "' + lamaR.status + '". Perbaikan tidak dikirim agar data terbaru tidak tertimpa. Muat ulang halaman lalu periksa kembali.' };
       if (!state.ref) await muatReferensi();
       const jlR = jalurDari(d.jenis, d.penyedia, d.nilai);
       const kurangDokR = ['kak', 'hps'].filter(k => !lamaR['dokumen_' + k]);
@@ -3070,15 +3071,22 @@ function mulaiSesi(s) {
   if (admin) muatAkun();
 }
 
-async function muatData(tambah) {
-  state.halaman = tambah ? state.halaman + 1 : 1;
+let tokenMuat = 0;
+// tambah: tombol "Tampilkan lebih banyak"; segarkan: muat ulang setelah aksi/pembaruan dengan jumlah baris yang sudah tampil
+// tetap dipertahankan; tanpa keduanya (filter, cari, urut, grup) daftar kembali ke halaman pertama.
+// Seluruh daftar selalu diambil dari satu snapshot sehingga tidak ada baris lama bercampur dengan baris baru.
+async function muatData(tambah, segarkan) {
+  const jumlahHal = tambah ? state.halaman + 1 : (segarkan ? Math.max(1, state.halaman || 1) : 1);
+  const token = ++tokenMuat;
   state.memuat = true;
+  if (!tambah && !segarkan) state.halaman = 1;
   if (!tambah) renderGrid();
   try {
-    const r = await call('getPengajuan', { halaman: state.halaman, ukuran: UKURAN_HALAMAN, status: state.filter, cari: state.cari, urut: state.urut, grup: isOpd(state.role) ? '' : state.grup });
-    state.list = tambah ? state.list.concat(r.list) : r.list;
+    const r = await call('getPengajuan', { halaman: 1, ukuran: UKURAN_HALAMAN * jumlahHal, status: state.filter, cari: state.cari, urut: state.urut, grup: isOpd(state.role) ? '' : state.grup });
+    if (token !== tokenMuat) return; // sudah ada pemuatan yang lebih baru
+    state.halaman = jumlahHal; state.list = r.list;
     state.total = r.total; state.ringkasan = r.ringkasan; state.deleg = r.delegasi || {}; state.dash = r.dash || state.dash;
-  } catch (e) { gagal(e); }
+  } catch (e) { if (token !== tokenMuat) return; gagal(e); }
   state.memuat = false;
   renderKuota(); renderChips(); renderGrupBar(); renderGrid(); renderPenyediaInfo(); renderPokja(); renderDash();
   if (isAdmin(state.role) && (state.tab === 'penyedia' || (state.tab === 'dashboard' && !state.penyedia))) muatPenyedia();
@@ -4726,7 +4734,7 @@ document.addEventListener('click', e => {
   if (['baru', 'edit', 'dok', 'gantipen'].indexOf(act) >= 0 && !dokBebasPeriode && blokOpd(true)) return;
   if (act === 'baru') { tutupSide(); return bukaForm(); }
   if (act === 'tabpen') return setTab('penyedia');
-  if (act === 'refresh') { cacheBaca.clear(); return muatData(); }
+  if (act === 'refresh') { cacheBaca.clear(); return muatData(false, true); }
   if (act === 'klarif') return bukaKlarifikasi(id);
   if (act === 'edit') return mulaiEdit(id);
   if (act === 'dok') return bukaDok(id);
@@ -5005,7 +5013,7 @@ $('#btnSimpanGantiPen').addEventListener('click', async () => {
     const res = await call('gantiPenyediaOpd', gantiPenId, pBaru, hpsBaru, catatan);
     bootstrap.Modal.getOrCreateInstance($('#modalGantiPen')).hide();
     toast(res.message, 'success');
-    await muatData();
+    await muatData(false, true);
   } catch (err) { gagal(err); }
   finally { busy(btn, false); }
 });
@@ -5058,7 +5066,7 @@ $('#btnKirimUndangan').addEventListener('click', async () => {
     const res = await call('kirimUndanganKlarifikasi', undanganId, dataUndangan);
     bootstrap.Modal.getOrCreateInstance($('#modalUndanganKlarif')).hide();
     toast(res.message, 'success');
-    await muatData();
+    await muatData(false, true);
   } catch (err) { gagal(err); }
   finally { busy(btn, false); }
 });
@@ -5339,8 +5347,17 @@ function bukaFormInti() { if (!state.ref) muatReferensi(); if (state.tab !== 'pe
 function tutupForm() { $('#panelForm').style.display = 'none'; if (state.sideAktif === 'baru') { state.sideAktif = ''; if (state.role) renderSide(); } }
 $('#btnBatalEdit').addEventListener('click', () => { resetForm(); tutupForm(); });
 
-function mulaiEdit(id) {
-  const p = state.list.find(x => x.ID_Pengajuan === id); if (!p) return;
+async function mulaiEdit(id) {
+  let p = state.list.find(x => x.ID_Pengajuan === id); if (!p) return;
+  try {
+    const dd = (await snapPengajuan()).docs.find(x => x.id === id);
+    if (dd) {
+      const d = dd.data();
+      if (d.status !== 'Revisi') { toast('Status paket sudah berubah menjadi "' + d.status + '". Data dimuat ulang.', 'warning'); muatData(false, true); return; }
+      p = { ...p, Nama_Paket: d.nama_paket, Calon_Penyedia: d.calon_penyedia, Nilai_HPS: d.nilai_hps, Jenis_Tenaga_Alih_Daya: d.jenis_tenaga_alih_daya,
+        Jumlah_Tenaga: d.jumlah_tenaga, Link_Katalog: d.link_katalog, Kode_RUP: d.kode_rup, Pagu_Anggaran: d.pagu_anggaran };
+    }
+  } catch (e) { /* pakai data daftar bila listener tidak tersedia */ }
   resetForm();
   state.editingId = id;
   $('#fNama').value = p.Nama_Paket;
@@ -5501,7 +5518,7 @@ async function kirimForm(konfirmasi) {
       toast(res.message, 'success');
     }
     resetForm(); tutupForm();
-    await muatData();
+    await muatData(false, true);
   } catch (err) { gagal(err); }
   finally { state.uploading = false; busy(btn, false); }
 }
@@ -5558,7 +5575,7 @@ function terapkanDokModal() {
 }
 async function kirimUlangTahap2(id, btn) {
   busy(btn, true, 'Mengirim');
-  try { const r = await call('kirimUlangTahap2', id); toast(r.message, 'success'); await muatData(); }
+  try { const r = await call('kirimUlangTahap2', id); toast(r.message, 'success'); await muatData(false, true); }
   catch (e) { gagal(e); }
   finally { busy(btn, false); }
 }
@@ -5589,7 +5606,7 @@ $('#btnDokUnggah').addEventListener('click', async () => {
     if (Object.keys(sumber).length) await simpanDokumen(state.dokId, sumber, btn);
     bootstrap.Modal.getOrCreateInstance($('#modalDok')).hide();
     toast('Dokumen berhasil disimpan.', 'success');
-    await muatData();
+    await muatData(false, true);
   } catch (err) { gagal(err); }
   finally { busy(btn, false); }
 });
@@ -5725,7 +5742,7 @@ $('#btnAksiOk').addEventListener('click', async () => {
     try {
       const res = await call('batalVerifikasi', k.id, k.batal, catatan);
       bootstrap.Modal.getOrCreateInstance($('#modalAksi')).hide();
-      toast(res.message, 'success'); await muatData();
+      toast(res.message, 'success'); await muatData(false, true);
     } catch (err) { gagal(err); } finally { busy(btnB, false); }
     return;
   }
@@ -5745,7 +5762,7 @@ $('#btnAksiOk').addEventListener('click', async () => {
       : await call('ubahStatus', k.id, k.status, catatan, items, perluPokja ? { pokja } : null);
     bootstrap.Modal.getOrCreateInstance($('#modalAksi')).hide();
     toast(res.message, 'success');
-    await muatData();
+    await muatData(false, true);
   } catch (err) { gagal(err); }
   finally { busy(btn, false); }
 });
