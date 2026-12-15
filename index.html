@@ -2625,6 +2625,44 @@ const api = async (fn, ...args) => {
       return { ok: true, message: 'Status ' + id + ' diubah menjadi ' + statusBaru + (opsi && opsi.pokja ? ' dan didelegasikan ke ' + namaVerif(jlU.verif) + ' ' + opsi.pokja : '') + '.' };
     }
 
+    /* ---- BATALKAN PROSES VERIFIKASI (Admin / Pokja / Pejabat Pengadaan) ---- */
+    case 'batalVerifikasi': {
+      const [id, jenis, alasan] = args;
+      if (!String(alasan || '').trim()) throw new Error('Isi alasan pembatalan.');
+      const ref = fbDb.collection('pengajuan').doc(id);
+      const pb = (await ref.get()).data() || {};
+      const DEL = firebase.firestore.FieldValue.delete();
+      const BATAL = {
+        // Admin: batalkan Lolos Tahap 1, paket kembali ke Tahap 1 dan delegasi ke Tahap 2 ikut batal
+        loloT1: { oleh: 'Admin', dari: ['Menunggu Verifikasi Tahap 2', 'Lolos Tahap 1', 'Revisi Dokumen'], ke: 'Menunggu Verifikasi Tahap 1', tahap: 1,
+          hapus: ['pokja_ditugaskan', 'pokja_didelegasikan_oleh', 'tgl_delegasi_pokja', 'verifikator_tahap1', 'tgl_verifikasi_tahap1', 'verifikator_tahap2', 'tgl_verifikasi_tahap2'] },
+        // Admin: batalkan keputusan Tahap 1 (Perbaiki / Tolak Penyedia)
+        putusT1: { oleh: 'Admin', dari: ['Revisi', 'Penyedia Ditolak'], ke: 'Menunggu Verifikasi Tahap 1', tahap: 1, hapus: [] },
+        // Admin atau verifikator Tahap 2: batalkan keputusan Tahap 2 (Setujui / Revisi Dokumen / Tolak)
+        putusT2: { oleh: 'Tahap2', dari: ['Disetujui', 'Revisi Dokumen', 'Ditolak'], ke: 'Menunggu Verifikasi Tahap 2', tahap: 2, hapus: ['verifikator_tahap2', 'tgl_verifikasi_tahap2'] }
+      }[jenis];
+      if (!BATAL) throw new Error('Jenis pembatalan tidak dikenal.');
+      if (BATAL.oleh === 'Admin' && !isAdmin(state.role)) throw new Error('Hanya Admin yang dapat membatalkan proses ini.');
+      if (BATAL.oleh === 'Tahap2' && !isAdmin(state.role) && !(isPokja(state.role) && pb.pokja_ditugaskan === state.username)) throw new Error('Hanya Admin atau verifikator yang ditugaskan yang dapat membatalkan keputusan ini.');
+      if (BATAL.dari.indexOf(pb.status) < 0) throw new Error('Status paket sudah berubah menjadi "' + pb.status + '". Muat ulang data lalu coba lagi.');
+      const upd = { status: BATAL.ke, tahap: BATAL.tahap, catatan_umum: '', catatan_item: {} };
+      BATAL.hapus.forEach(k => { upd[k] = DEL; });
+      await ref.update(upd);
+      const infoB = { id, nama: pb.nama_paket, opd: pb.opd_pengaju, kons: isKonsolidasi(pb.jenis_tenaga_alih_daya, pb.calon_penyedia) };
+      const labelB = { loloT1: 'Lolos Tahap 1 dibatalkan', putusT1: 'Keputusan Tahap 1 dibatalkan', putusT2: 'Keputusan Tahap 2 dibatalkan' }[jenis];
+      const akibat = jenis === 'loloT1' ? 'Paket kembali ke Verifikasi Tahap 1' + (pb.pokja_ditugaskan ? ' dan delegasi ke ' + pb.pokja_ditugaskan + ' dibatalkan' : '') + '.'
+        : jenis === 'putusT1' ? 'Paket kembali ke Verifikasi Tahap 1.' : 'Paket kembali ke Verifikasi Tahap 2.';
+      await buatNotif(['satker:' + pb.opd_pengaju], infoB, 'warning', labelB, akibat + ' Alasan: ' + alasan);
+      if (jenis === 'loloT1' && pb.pokja_ditugaskan) await buatNotif(['user:' + pb.pokja_ditugaskan], infoB, 'warning', 'Delegasi dibatalkan', 'Paket ditarik kembali ke Verifikasi Tahap 1. Alasan: ' + alasan);
+      if (jenis === 'putusT2') await buatNotif([isAdmin(state.role) ? (pb.pokja_ditugaskan ? 'user:' + pb.pokja_ditugaskan : null) : 'role:Admin'], infoB, 'warning', labelB + ' oleh ' + state.username, 'Alasan: ' + alasan);
+      await ref.collection('klarifikasi').add({
+        pengirim: state.username, role: state.role,
+        pesan: '[Dibatalkan: ' + labelB + '] ' + akibat + '\nAlasan: ' + alasan + '\nStatus sebelumnya: ' + pb.status,
+        created_at: firebase.firestore.FieldValue.serverTimestamp()
+      });
+      return { ok: true, message: labelB + '. Status ' + id + ' kembali ke ' + BATAL.ke + '.' };
+    }
+
     /* ---- DELEGASI / GANTI POKJA (Admin) ---- */
     case 'delegasiPokja': {
       const [id, pokja, catatanD] = args;
@@ -3238,6 +3276,12 @@ function aksiKartu(p) {
         '<button class="btn btn-sm btn-warn" data-act="Tahap1_Perbaiki" data-id="' + id + '" title="Kembalikan ke OPD untuk diperbaiki (ganti penyedia, link, data, atau berkas)"><i class="bi bi-pencil-square me-1"></i>Perbaiki</button>' +
         '<button class="btn btn-sm btn-no" data-act="Tahap1_Tolak" data-id="' + id + '" title="Tolak penyedia agar OPD mengganti penyedia"><i class="bi bi-x-circle me-1"></i>Tolak Penyedia</button>'
       : '') +
+      (['Menunggu Verifikasi Tahap 2', 'Revisi Dokumen', 'Lolos Tahap 1'].indexOf(p.Status) >= 0
+        ? '<button class="btn btn-sm btn-quiet" data-act="batal:loloT1" data-id="' + id + '" title="Tarik paket kembali ke Tahap 1; delegasi ke verifikator Tahap 2 otomatis batal"><i class="bi bi-arrow-counterclockwise me-1"></i>Batalkan Lolos Tahap 1</button>' : '') +
+      (['Revisi', 'Penyedia Ditolak'].indexOf(p.Status) >= 0
+        ? '<button class="btn btn-sm btn-quiet" data-act="batal:putusT1" data-id="' + id + '" title="Batalkan keputusan Tahap 1 dan verifikasi ulang"><i class="bi bi-arrow-counterclockwise me-1"></i>Batalkan Keputusan Tahap 1</button>' : '') +
+      (['Disetujui', 'Revisi Dokumen', 'Ditolak'].indexOf(p.Status) >= 0
+        ? '<button class="btn btn-sm btn-quiet" data-act="batal:putusT2" data-id="' + id + '" title="Batalkan keputusan Tahap 2 dan buka kembali verifikasi"><i class="bi bi-arrow-counterclockwise me-1"></i>Batalkan Keputusan Tahap 2</button>' : '') +
       ((p.Status === 'Menunggu Verifikasi Tahap 2' || p.Status === 'Revisi Dokumen' || p.Status === 'Lolos Tahap 1')
         ? '<button class="btn btn-sm btn-line" data-act="delegasi" data-id="' + id + '" title="Delegasikan / ganti verifikator Tahap 2"><i class="bi bi-person-lines-fill me-1 text-info"></i>' + (p.PokjaDitugaskan ? 'Ganti ' + namaVerif(p.Jalur.verif) : 'Delegasikan') + '</button>'
         : '') +
@@ -3257,6 +3301,8 @@ function aksiKartu(p) {
         (p.DokLengkap ? '' : '<div class="small-note w-100 text-warning">Setujui terkunci: dokumen wajib atau metode belum lengkap.</div>') +
         (p.Status === 'Revisi Dokumen' ? '<div class="small-note w-100">Menunggu OPD memperbaiki dan mengirim ulang dokumen.</div>' : '')
       : '') +
+      (['Disetujui', 'Ditolak'].indexOf(p.Status) >= 0 || p.Status === 'Revisi Dokumen'
+        ? '<button class="btn btn-sm btn-quiet" data-act="batal:putusT2" data-id="' + id + '" title="Batalkan keputusan dan buka kembali verifikasi Tahap 2"><i class="bi bi-arrow-counterclockwise me-1"></i>Batalkan Keputusan</button>' : '') +
       '<button class="btn btn-sm btn-line" data-act="cetak-kertas" data-id="' + id + '" title="Lihat / Cetak Kertas Kerja"><i class="bi bi-printer me-1 text-warning"></i>Kertas Kerja</button>' +
       '<button class="btn btn-sm btn-line" data-act="klarif" data-id="' + id + '"><i class="bi bi-chat-left-text"></i></button>';
   }
@@ -4854,6 +4900,7 @@ document.addEventListener('click', e => {
   
   // Aksi Verifikasi Tahap 1 & Tahap 2
   if (act === 'delegasi') return bukaDelegasi(id);
+  if (act.indexOf('batal:') === 0) return bukaBatal(id, act.slice(6));
   if (act === 'Tahap1_Setuju') return bukaAksi(id, 'Menunggu Verifikasi Tahap 2', 'Setujui Verifikasi Tahap 1 (Lanjut ke Tahap 2)');
   if (act === 'Tahap1_Perbaiki') return bukaAksi(id, 'Revisi', 'Minta Perbaikan Pengajuan (Tahap 1)');
   if (act === 'Tahap1_Tolak') return bukaAksi(id, 'Penyedia Ditolak', 'Tolak Penyedia (Minta OPD Ganti Penyedia)');
@@ -5779,6 +5826,26 @@ async function bukaAksi(id, statusBaru, customJudul) {
   bootstrap.Modal.getOrCreateInstance($('#modalAksi')).show();
 }
 
+// Konfirmasi pembatalan proses verifikasi (memakai jendela aksi yang sama)
+function bukaBatal(id, jenis) {
+  const p = state.list.find(x => x.ID_Pengajuan === id) || itemDelegasiDariDaftar(id); if (!p) return;
+  const T = {
+    loloT1: ['Batalkan Lolos Tahap 1', 'Paket kembali ke Verifikasi Tahap 1.' + (p.PokjaDitugaskan ? ' Delegasi ke ' + p.PokjaDitugaskan + ' otomatis batal.' : '') + ' Setelah itu Admin dapat meloloskan dan mendelegasikan ulang.'],
+    putusT1: ['Batalkan Keputusan Tahap 1', 'Permintaan perbaikan atau penolakan penyedia dibatalkan. Paket kembali ke Verifikasi Tahap 1.'],
+    putusT2: ['Batalkan Keputusan Tahap 2', 'Keputusan Setujui, Revisi Dokumen, atau Tolak dibatalkan. Paket kembali ke Verifikasi Tahap 2 pada verifikator yang sama.']
+  }[jenis]; if (!T) return;
+  state.konfirmasiAksi = { id, batal: jenis };
+  $('#aksiJudul').textContent = T[0];
+  $('#aksiInfo').innerHTML = '<div class="fw-bold">' + esc(p.Nama_Paket || p.nama || id) + '</div><div class="small-note text-muted">Status saat ini: ' + esc(p.Status || p.status || '-') + '</div>';
+  $('#aksiLabel').textContent = 'Alasan pembatalan (wajib)';
+  $('#aksiCatatan').value = '';
+  $('#aksiHint').textContent = T[1] + ' OPD dan verifikator terkait akan diberi tahu.';
+  renderItemAksi(false, false);
+  $('#aksiPokjaWrap').style.display = 'none';
+  const ok = $('#btnAksiOk'); ok.disabled = false; ok.className = 'btn btn-no'; ok.textContent = 'Konfirmasi Pembatalan';
+  bootstrap.Modal.getOrCreateInstance($('#modalAksi')).show();
+}
+
 // Admin: delegasikan / ganti Pokja pada paket yang sudah lolos Tahap 1
 function itemDelegasiDariDaftar(id) {
   for (const k of Object.keys(state.deleg || {})) {
@@ -5816,6 +5883,16 @@ $('#btnAksiOk').addEventListener('click', async () => {
     const v = $('#ia-' + c.dataset.item).value.trim();
     if (v) items[c.dataset.item] = v;
   });
+  if (k.batal) {
+    if (!catatan) { toast('Isi alasan pembatalan.', 'warning'); $('#aksiCatatan').focus(); return; }
+    const btnB = $('#btnAksiOk'); busy(btnB, true, 'Membatalkan');
+    try {
+      const res = await call('batalVerifikasi', k.id, k.batal, catatan);
+      bootstrap.Modal.getOrCreateInstance($('#modalAksi')).hide();
+      toast(res.message, 'success'); await muatData();
+    } catch (err) { gagal(err); } finally { busy(btnB, false); }
+    return;
+  }
   const perluPokja = k.delegasiSaja || k.status === 'Menunggu Verifikasi Tahap 2';
   const pokja = perluPokja ? $('#aksiPokja').value : '';
   if (perluPokja && !pokja) { toast('Pilih verifikator Tahap 2 yang akan memeriksa dokumen.', 'warning'); $('#aksiPokja').focus(); return; }
