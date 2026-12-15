@@ -2628,7 +2628,7 @@ const api = async (fn, ...args) => {
     /* ---- BATALKAN PROSES VERIFIKASI (Admin / Pokja / Pejabat Pengadaan) ---- */
     case 'batalVerifikasi': {
       const [id, jenis, alasan] = args;
-      if (!String(alasan || '').trim()) throw new Error('Isi alasan pembatalan.');
+      alasan = String(alasan || '').trim();
       const ref = fbDb.collection('pengajuan').doc(id);
       const pb = (await ref.get()).data() || {};
       const DEL = firebase.firestore.FieldValue.delete();
@@ -2652,12 +2652,12 @@ const api = async (fn, ...args) => {
       const labelB = { loloT1: 'Lolos Tahap 1 dibatalkan', putusT1: 'Keputusan Tahap 1 dibatalkan', putusT2: 'Keputusan Tahap 2 dibatalkan' }[jenis];
       const akibat = jenis === 'loloT1' ? 'Paket kembali ke Verifikasi Tahap 1' + (pb.pokja_ditugaskan ? ' dan delegasi ke ' + pb.pokja_ditugaskan + ' dibatalkan' : '') + '.'
         : jenis === 'putusT1' ? 'Paket kembali ke Verifikasi Tahap 1.' : 'Paket kembali ke Verifikasi Tahap 2.';
-      await buatNotif(['satker:' + pb.opd_pengaju], infoB, 'warning', labelB, akibat + ' Alasan: ' + alasan);
-      if (jenis === 'loloT1' && pb.pokja_ditugaskan) await buatNotif(['user:' + pb.pokja_ditugaskan], infoB, 'warning', 'Delegasi dibatalkan', 'Paket ditarik kembali ke Verifikasi Tahap 1. Alasan: ' + alasan);
-      if (jenis === 'putusT2') await buatNotif([isAdmin(state.role) ? (pb.pokja_ditugaskan ? 'user:' + pb.pokja_ditugaskan : null) : 'role:Admin'], infoB, 'warning', labelB + ' oleh ' + state.username, 'Alasan: ' + alasan);
+      await buatNotif(['satker:' + pb.opd_pengaju], infoB, 'warning', labelB, akibat + (alasan ? ' Alasan: ' + alasan : ''));
+      if (jenis === 'loloT1' && pb.pokja_ditugaskan) await buatNotif(['user:' + pb.pokja_ditugaskan], infoB, 'warning', 'Delegasi dibatalkan', 'Paket ditarik kembali ke Verifikasi Tahap 1.' + (alasan ? ' Alasan: ' + alasan : ''));
+      if (jenis === 'putusT2') await buatNotif([isAdmin(state.role) ? (pb.pokja_ditugaskan ? 'user:' + pb.pokja_ditugaskan : null) : 'role:Admin'], infoB, 'warning', labelB + ' oleh ' + state.username, alasan ? 'Alasan: ' + alasan : '');
       await ref.collection('klarifikasi').add({
         pengirim: state.username, role: state.role,
-        pesan: '[Dibatalkan: ' + labelB + '] ' + akibat + '\nAlasan: ' + alasan + '\nStatus sebelumnya: ' + pb.status,
+        pesan: '[Dibatalkan: ' + labelB + '] ' + akibat + (alasan ? '\nAlasan: ' + alasan : '') + '\nStatus sebelumnya: ' + pb.status,
         created_at: firebase.firestore.FieldValue.serverTimestamp()
       });
       return { ok: true, message: labelB + '. Status ' + id + ' kembali ke ' + BATAL.ke + '.' };
@@ -5837,7 +5837,7 @@ function bukaBatal(id, jenis) {
   state.konfirmasiAksi = { id, batal: jenis };
   $('#aksiJudul').textContent = T[0];
   $('#aksiInfo').innerHTML = '<div class="fw-bold">' + esc(p.Nama_Paket || p.nama || id) + '</div><div class="small-note text-muted">Status saat ini: ' + esc(p.Status || p.status || '-') + '</div>';
-  $('#aksiLabel').textContent = 'Alasan pembatalan (wajib)';
+  $('#aksiLabel').textContent = 'Alasan pembatalan (opsional)';
   $('#aksiCatatan').value = '';
   $('#aksiHint').textContent = T[1] + ' OPD dan verifikator terkait akan diberi tahu.';
   renderItemAksi(false, false);
@@ -5884,7 +5884,6 @@ $('#btnAksiOk').addEventListener('click', async () => {
     if (v) items[c.dataset.item] = v;
   });
   if (k.batal) {
-    if (!catatan) { toast('Isi alasan pembatalan.', 'warning'); $('#aksiCatatan').focus(); return; }
     const btnB = $('#btnAksiOk'); busy(btnB, true, 'Membatalkan');
     try {
       const res = await call('batalVerifikasi', k.id, k.batal, catatan);
