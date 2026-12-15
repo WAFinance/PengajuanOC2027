@@ -2627,8 +2627,8 @@ const api = async (fn, ...args) => {
 
     /* ---- BATALKAN PROSES VERIFIKASI (Admin / Pokja / Pejabat Pengadaan) ---- */
     case 'batalVerifikasi': {
-      const [id, jenis, alasan] = args;
-      alasan = String(alasan || '').trim();
+      const [id, jenis, alasanArg] = args;
+      const alasan = String(alasanArg || '').trim();
       const ref = fbDb.collection('pengajuan').doc(id);
       const pb = (await ref.get()).data() || {};
       const DEL = firebase.firestore.FieldValue.delete();
