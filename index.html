@@ -550,7 +550,10 @@
     .lv .lv-nama { font-weight: 700; }
     .lv .lv-sub { font-size: .76rem; color: var(--muted); margin-top: .15rem; }
     .lv .lv-acts { display: flex; flex-wrap: wrap; gap: .3rem; justify-content: flex-end; }
-    .lv .undangan-banner, .lv .cat-box { max-width: 460px; }
+    .lv .undangan-banner { max-width: 460px; }
+    .lv .cat-row td { border-top: 0 !important; padding-top: 0 !important; }
+    .lv .cat-row .cat-box { margin: 0 0 .6rem; font-size: .92rem; padding: .75rem 1rem; }
+    .lv .cat-row .cat-hint { margin: 0 0 .5rem; }
 
     /* Warna baris List View (tipis): revisi = merah, disetujui = biru, pengajuan awal = kuning */
     .lv tbody tr.row-revisi td { background: rgba(248,113,113,.10); }
@@ -3291,14 +3294,17 @@ function tabelList(list) {
         (!isOpd(state.role) && p.PokjaDitugaskan ? '<div class="lv-sub">' + esc(namaVerif(p.Jalur.verif)) + ': <b>' + esc(p.PokjaDitugaskan) + '</b></div>' : '') +
         '<div class="lv-sub">Tahap 2: ' + esc(namaVerif(p.Jalur.verif)) + ', transaksi: ' + esc(namaPelaksana(p.Jalur)) + (p.Metode ? ', metode: ' + esc(p.Metode) : '') + '</div>' +
         (urlAman(p.Link_Katalog) ? '<div class="lv-sub"><a class="lv-link" href="' + esc(String(p.Link_Katalog).trim()) + '" target="_blank" rel="noopener noreferrer" title="Buka link katalog"><i class="bi bi-box-arrow-up-right"></i> Link katalog</a></div>' : '') +
-        bannerUndangan(p) + catatanBox(p) +
+        bannerUndangan(p) +
         (isPokja(state.role) ? '<div class="lv-acts mt-2" style="justify-content:flex-start">' + aksiKartu(p) + '</div>' : '') + '</td>' +
       '<td>' + esc(p.Calon_Penyedia) + (isNonUmkk(p.Calon_Penyedia) ? '<span class="badge bg-primary-subtle text-primary ms-1">Non UMKK</span>' : '<span class="badge bg-warning-subtle text-warning ms-1">UMKK</span>') + '</td>' +
       '<td><div class="dchips lv-dok">' + dokChips(p, true) + '</div></td>' +
       '<td class="num">' + rp(p.Nilai_HPS) + '</td>' +
       '<td>' + badgeStatus(p.Status) + '</td>' +
       (isPokja(state.role) ? '' : '<td><div class="lv-acts">' + aksiKartu(p) + '</div></td>') +
-    '</tr>').join('') + '</tbody></table></div>';
+    '</tr>' +
+    // Catatan verifikator (persetujuan / revisi / penolakan) di baris tersendiri selebar tabel agar mudah dibaca
+    (catatanBox(p) ? '<tr class="cat-row ' + kelasBaris(p.Status) + '"><td></td><td colspan="' + (isPokja(state.role) ? 5 : 6) + '">' + catatanBox(p) + '</td></tr>' : '')
+    ).join('') + '</tbody></table></div>';
 }
 
 // Admin & Pokja: pemisah Group Konsolidasi / Non Konsolidasi
