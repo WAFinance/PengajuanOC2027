@@ -512,6 +512,8 @@
     .cat-box { margin-top: .75rem; border-radius: 10px; padding: .65rem .85rem; font-size: .82rem; border-left: 3px solid var(--blue); background: rgba(56,189,248,.1); }
     .cat-box.tolak { border-left-color: var(--red); background: rgba(248,113,113,.1); }
     .cat-h { font-weight: 800; margin-bottom: .25rem; display: flex; gap: .4rem; align-items: center; }
+    .cat-box.setuju { border-left-color: var(--green, #22c55e); background: rgba(34,197,94,.1); }
+    .cat-box.setuju .cat-h { color: var(--green, #16a34a); }
     .cat-box.tolak .cat-h { color: var(--red); } .cat-box.revisi .cat-h { color: var(--blue); }
     .cat-t, .cat-i { white-space: pre-wrap; word-break: break-word; margin-top: .2rem; }
     .cat-hint { font-size: .76rem; color: var(--faint); margin-top: .5rem; }
@@ -2543,7 +2545,7 @@ const api = async (fn, ...args) => {
 
       const updateData = {
         status      : statusBaru,
-        catatan_umum: statusBaru === 'Disetujui' ? '' : catatan,
+        catatan_umum: catatan || '',
         catatan_item: items
       };
       let infoDelegasi = '';
@@ -3160,6 +3162,11 @@ function etalase(link) {
 }
 
 function catatanBox(p) {
+  if (p.Status === 'Disetujui') {
+    if (!p.Catatan_Umum) return '';
+    return '<div class="cat-box setuju"><div class="cat-h"><i class="bi bi-check-circle-fill"></i> Catatan persetujuan' + (p.VerifikatorTahap2 ? ' dari ' + esc(p.VerifikatorTahap2) : '') + '</div>' +
+      '<div class="cat-t">' + esc(p.Catatan_Umum) + '</div></div>';
+  }
   if (p.Status !== 'Revisi' && p.Status !== 'Revisi Dokumen' && p.Status !== 'Ditolak' && p.Status !== 'Penyedia Ditolak') return '';
   const tolak = p.Status === 'Ditolak' || p.Status === 'Penyedia Ditolak', it = p.CatatanItem || {};
   const ks = Object.keys(ITEM_TOLAK).filter(k => it[k]);
@@ -5674,7 +5681,8 @@ async function bukaAksi(id, statusBaru, customJudul) {
   $('#aksiLabel').textContent = tolakPenyedia ? 'Alasan Penolakan Penyedia (wajib)' : perbaikiT1 ? 'Catatan Perbaikan (wajib diisi, atau centang item di bawah)' : (isRevisi || isTolak) ? 'Catatan / Alasan' : 'Catatan (Opsional)';
   $('#aksiCatatan').value = '';
   $('#aksiHint').textContent = tolakPenyedia ? 'Alasan ini akan dilihat OPD, lalu OPD dapat memilih penyedia pengganti.'
-    : perbaikiT1 ? 'OPD dapat mengganti penyedia, link katalog, data paket, maupun berkas, lalu mengajukan kembali ke Verifikasi Tahap 1.' : '';
+    : perbaikiT1 ? 'OPD dapat mengganti penyedia, link katalog, data paket, maupun berkas, lalu mengajukan kembali ke Verifikasi Tahap 1.'
+    : statusBaru === 'Disetujui' ? 'Catatan bersifat opsional dan akan tampil jelas pada paket di tampilan OPD.' : '';
 
   // Penolakan penyedia cukup dengan alasan; item dokumen hanya untuk revisi / penolakan dokumen
   renderItemAksi((isRevisi || isTolak) && !tolakPenyedia, perbaikiT1);
