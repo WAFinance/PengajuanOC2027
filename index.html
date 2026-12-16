@@ -2534,6 +2534,8 @@ const api = async (fn, ...args) => {
       const ref = fbDb.collection('pengajuan').doc(id);
       const pd = (await ref.get()).data() || {};
       if (!state.ref) await muatReferensi();
+      if (['Disetujui', 'Revisi Dokumen', 'Ditolak'].indexOf(statusBaru) >= 0 && ['Menunggu Verifikasi Tahap 2', 'Revisi Dokumen', 'Lolos Tahap 1'].indexOf(pd.status) < 0)
+        throw new Error('Status paket sudah berubah menjadi "' + pd.status + '". Muat ulang data lalu periksa kembali.');
       const jlU = jalurDari(pd.jenis_tenaga_alih_daya, pd.calon_penyedia, pd.nilai_hps);
       const pelaksanaTxt = jlU.pelaksana === 'PPK' ? 'PPK' : namaVerif(jlU.pelaksana);
       // Verifikasi Tahap 2 hanya oleh peran yang sesuai jalur paket (Pokja atau Pejabat Pengadaan)
@@ -3226,6 +3228,12 @@ function aksiKartu(p) {
         '<button class="btn btn-sm btn-warn" data-act="Tahap1_Perbaiki" data-id="' + id + '" title="Kembalikan ke OPD untuk diperbaiki (ganti penyedia, link, data, atau berkas)"><i class="bi bi-pencil-square me-1"></i>Perbaiki</button>' +
         '<button class="btn btn-sm btn-no" data-act="Tahap1_Tolak" data-id="' + id + '" title="Tolak penyedia agar OPD mengganti penyedia"><i class="bi bi-x-circle me-1"></i>Tolak Penyedia</button>'
       : '') +
+      (['Menunggu Verifikasi Tahap 2', 'Revisi Dokumen', 'Lolos Tahap 1'].indexOf(p.Status) >= 0
+        ? '<div class="small-note w-100 fw-bold mt-1">Verifikasi Tahap 2 oleh Admin' + (p.PokjaDitugaskan ? ' (menggantikan ' + esc(p.PokjaDitugaskan) + ')' : '') + '</div>' +
+          '<button class="btn btn-sm btn-ok" data-act="Tahap2_Setuju" data-id="' + id + '" ' + (p.DokLengkap ? '' : 'disabled title="Dokumen wajib belum lengkap"') + '><i class="bi bi-check-all me-1"></i>Setujui Pengajuan</button>' +
+          '<button class="btn btn-sm btn-warn" data-act="Tahap2_Revisi" data-id="' + id + '"><i class="bi bi-pencil-square me-1"></i>Revisi Dokumen</button>' +
+          '<button class="btn btn-sm btn-quiet" data-act="Tahap2_Tolak" data-id="' + id + '"><i class="bi bi-trash me-1"></i>Tolak</button>' +
+          (p.DokLengkap ? '' : '<div class="small-note w-100 text-warning">Setujui terkunci: dokumen wajib atau metode belum lengkap.</div>') : '') +
       (['Menunggu Verifikasi Tahap 2', 'Revisi Dokumen', 'Lolos Tahap 1'].indexOf(p.Status) >= 0
         ? '<button class="btn btn-sm btn-quiet" data-act="batal:loloT1" data-id="' + id + '" title="Tarik paket kembali ke Tahap 1; delegasi ke verifikator Tahap 2 otomatis batal"><i class="bi bi-arrow-counterclockwise me-1"></i>Batalkan Lolos Tahap 1</button>' : '') +
       (['Revisi', 'Penyedia Ditolak'].indexOf(p.Status) >= 0
@@ -4071,19 +4079,28 @@ async function exportCsvPengajuan(e) {
     const { list } = await call('getDataPengajuan');
     if (!list.length) { toast('Belum ada pengajuan untuk diekspor.', 'warning'); return; }
     const ms = v => !v ? null : v.toMillis ? v.toMillis() : (Date.parse(v) || null);
-    const ada = v => v ? 'Ada' : 'Belum ada';
+    // Ubah referensi dokumen tersimpan menjadi tautan yang bisa dibuka (Google Drive untuk berkas unggahan)
+    const tautan = v => {
+      if (!v) return 'Belum ada';
+      const u = String(v).split('|')[0];
+      if (u.startsWith('gdrive:')) return 'https://drive.google.com/file/d/' + u.substring(7) + '/view';
+      if (u.startsWith('link:')) return u.substring(5);
+      if (u.startsWith('drive:')) return u.substring(6);
+      if (u.startsWith('storage:')) return u.substring(8);
+      return u;
+    };
     const kepala = ['No', 'ID Pengajuan', 'OPD / Satker', 'Nama Paket', 'Kode RUP', 'Jenis Tenaga Alih Daya', 'Jumlah Tenaga',
       'Calon Penyedia', 'Pagu Anggaran (Rp)', 'Nilai HPS (Rp)', 'Kelompok', 'Status', 'Tahap', 'Tanggal Pengajuan (WIB)',
       'Verifikator Tahap 1', 'Tanggal Verifikasi Tahap 1 (WIB)', 'Verifikator Tahap 2 Ditugaskan', 'Verifikator Tahap 2', 'Tanggal Verifikasi Tahap 2 (WIB)',
-      'Dokumen KAK', 'Dokumen HPS', 'Link Katalog', 'Catatan Umum',
-      'Peran Verifikator Tahap 2', 'Pelaksana Transaksi', 'Metode', 'Dokumen Surat Permohonan', 'Dokumen Justifikasi PPK', 'Dokumen Analisis Pasar'];
+      'Link KAK', 'Link HPS', 'Link Katalog', 'Catatan Umum',
+      'Peran Verifikator Tahap 2', 'Pelaksana Transaksi', 'Metode', 'Link Surat Pengajuan', 'Link Justifikasi PPK', 'Link Analisis Pasar'];
     const baris = list.map((p, i) => [i + 1, p._id, p.opd_pengaju, p.nama_paket, p.kode_rup, p.jenis_tenaga_alih_daya, p.jumlah_tenaga,
       p.calon_penyedia, Number(p.pagu_anggaran) || '', Number(p.nilai_hps) || '',
       isKonsolidasi(p.jenis_tenaga_alih_daya, p.calon_penyedia) ? 'Konsolidasi' : 'Non Konsolidasi', p.status, p.tahap || 1, tglCsv(ms(p.created_at)),
       p.verifikator_tahap1, tglCsv(ms(p.tgl_verifikasi_tahap1)), p.pokja_ditugaskan, p.verifikator_tahap2, tglCsv(ms(p.tgl_verifikasi_tahap2)),
-      ada(p.dokumen_kak), ada(p.dokumen_hps), p.link_katalog, p.catatan_umum].concat((() => {
+      tautan(p.dokumen_kak), tautan(p.dokumen_hps), p.link_katalog, p.catatan_umum].concat((() => {
         const jl = jalurDari(p.jenis_tenaga_alih_daya, p.calon_penyedia, p.nilai_hps);
-        return [namaVerif(jl.verif), namaPelaksana(jl), metodeEfektif(jl, p.metode) || '', ada(p.dokumen_surat), ada(p.dokumen_justifikasi), ada(p.dokumen_analisis)];
+        return [namaVerif(jl.verif), namaPelaksana(jl), metodeEfektif(jl, p.metode) || '', tautan(p.dokumen_surat), tautan(p.dokumen_justifikasi), tautan(p.dokumen_analisis)];
       })()));
     unduhCsv('data-pengajuan-' + tglCsv(Date.now()).slice(0, 10) + '.csv', [kepala].concat(baris));
     toast('CSV diunduh: ' + list.length + ' paket pengajuan.', 'success');
@@ -5628,16 +5645,16 @@ document.addEventListener('change', e => {
 });
 
 // Isi pilihan Pokja (akun Pokja berstatus Aktif). Mengembalikan jumlah Pokja yang tersedia.
-async function isiPilihanPokja(terpilih, item) {
+async function isiPilihanPokja(terpilih, item, izinAdmin) {
   if (!state.akun) { try { await muatAkun(); } catch (e) {} }
   const peran = item && item.Jalur ? item.Jalur.verif : 'Pokja', nv = namaVerif(peran);
   const daftar = (state.akun || []).filter(a => a.role === peran && a.status === 'Aktif');
-  $('#aksiPokja').innerHTML = '<option value="">- Pilih ' + nv + ' -</option>' + daftar.map(a =>
+  $('#aksiPokja').innerHTML = '<option value="">- Pilih ' + nv + ' -</option>' + (izinAdmin ? '<option value="__admin">Admin memverifikasi Tahap 2 sendiri (tanpa delegasi)</option>' : '') + daftar.map(a =>
     '<option value="' + esc(a.username) + '"' + (a.username === terpilih ? ' selected' : '') + '>' + esc(a.username) + (a.username === terpilih ? ' (saat ini)' : '') + ' | ' + ((state.deleg[a.username] || []).length) + ' paket didelegasikan</option>').join('');
   $('#aksiPokjaNote').textContent = daftar.length
     ? (item && item.Jalur ? item.Jalur.label + '. ' : '') + 'Verifikator Tahap 2 untuk paket ini adalah ' + nv + '. Transaksi dilakukan oleh ' + (item && item.Jalur ? namaPelaksana(item.Jalur) : '-') + '.'
     : 'Belum ada akun ' + nv + ' aktif. Buat akun ' + nv + ' di tab Kelola Pengguna terlebih dahulu.';
-  return daftar.length;
+  return daftar.length + (izinAdmin ? 1 : 0);
 }
 
 async function bukaAksi(id, statusBaru, customJudul) {
@@ -5667,7 +5684,7 @@ async function bukaAksi(id, statusBaru, customJudul) {
   $('#aksiPokjaLabel').textContent = 'Delegasikan ke ' + namaVerif(p.Jalur.verif) + ' (verifikator Tahap 2)';
   const ok = $('#btnAksiOk');
   ok.disabled = false;
-  if (delegasi) { const n = await isiPilihanPokja(p.PokjaDitugaskan, p); ok.disabled = !n; }
+  if (delegasi) { const n = await isiPilihanPokja(p.PokjaDitugaskan, p, true); ok.disabled = !n; }
 
   ok.className = 'btn ' + (isTolak ? 'btn-no' : isRevisi ? 'btn-warn' : 'btn-ok');
   ok.textContent = tolakPenyedia ? 'Konfirmasi Tolak Penyedia'
@@ -5681,6 +5698,11 @@ async function bukaAksi(id, statusBaru, customJudul) {
 }
 
 // Konfirmasi pembatalan proses verifikasi (memakai jendela aksi yang sama)
+$('#aksiPokja').addEventListener('change', () => {
+  const k = state.konfirmasiAksi; if (!k || k.delegasiSaja || k.status !== 'Menunggu Verifikasi Tahap 2') return;
+  const p = state.list.find(x => x.ID_Pengajuan === k.id);
+  $('#btnAksiOk').textContent = $('#aksiPokja').value === '__admin' ? 'Loloskan Tahap 1 (Admin verifikasi sendiri)' : 'Setujui & Delegasikan ke ' + namaVerif(p ? p.Jalur.verif : 'Pokja');
+});
 function bukaBatal(id, jenis) {
   const p = state.list.find(x => x.ID_Pengajuan === id) || itemDelegasiDariDaftar(id); if (!p) return;
   const T = {
@@ -5748,6 +5770,7 @@ $('#btnAksiOk').addEventListener('click', async () => {
   }
   const perluPokja = k.delegasiSaja || k.status === 'Menunggu Verifikasi Tahap 2';
   const pokja = perluPokja ? $('#aksiPokja').value : '';
+  const adminSendiri = pokja === '__admin'; // Admin melewati delegasi dan memverifikasi Tahap 2 sendiri
   if (perluPokja && !pokja) { toast('Pilih verifikator Tahap 2 yang akan memeriksa dokumen.', 'warning'); $('#aksiPokja').focus(); return; }
   if (k.status === 'Revisi' && !catatan && !Object.keys(items).length) { toast('Isi catatan perbaikan atau centang item yang perlu diperbaiki agar OPD tahu apa yang harus diubah.', 'warning'); $('#aksiCatatan').focus(); return; }
   if (k.status === 'Penyedia Ditolak' && !catatan) { toast('Isi alasan penolakan penyedia agar OPD tahu yang perlu diganti.', 'warning'); $('#aksiCatatan').focus(); return; }
@@ -5759,7 +5782,7 @@ $('#btnAksiOk').addEventListener('click', async () => {
   try {
     const res = k.delegasiSaja
       ? await call('delegasiPokja', k.id, pokja, catatan)
-      : await call('ubahStatus', k.id, k.status, catatan, items, perluPokja ? { pokja } : null);
+      : await call('ubahStatus', k.id, k.status, catatan, items, perluPokja && !adminSendiri ? { pokja } : null);
     bootstrap.Modal.getOrCreateInstance($('#modalAksi')).hide();
     toast(res.message, 'success');
     await muatData(false, true);
