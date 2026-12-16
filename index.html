@@ -1847,7 +1847,15 @@ const kunciPengajuan = () => isOpd(state.role) ? 'pengajuan:opd:' + state.satker
 // (perubahan sendiri maupun dari pengguna lain) yang dihitung sebagai pembacaan. Pembacaan ulang seluruh koleksi
 // tiap 2 menit / setelah setiap aksi tidak terjadi lagi.
 const pgj = { kunci: '', unsub: null, janji: null };
+// Perubahan dari pengguna lain (mis. keputusan verifikator) menyegarkan daftar otomatis, tanpa pembacaan tambahan:
+// datanya sudah dibawa listener; jumlah baris yang sudah dimuat dan grup OPD yang terbuka dipertahankan.
+let timerSegar = null;
+function jadwalSegarkan() {
+  clearTimeout(timerSegar);
+  timerSegar = setTimeout(() => { if (state.role && !state.memuat && !state.uploading) muatData(false, true); }, 1200);
+}
 function hentikanPengajuan() {
+  clearTimeout(timerSegar);
   if (pgj.unsub) { try { pgj.unsub(); } catch (e) {} }
   pgj.unsub = null; pgj.janji = null; pgj.kunci = '';
 }
@@ -1864,7 +1872,7 @@ const snapPengajuan = () => {
   pgj.janji = new Promise((ok, tolak) => {
     let pertama = true;
     pgj.unsub = q.onSnapshot(snap => {
-      if (pertama) { pertama = false; ok(snap); } else pgj.janji = Promise.resolve(snap);
+      if (pertama) { pertama = false; ok(snap); } else { pgj.janji = Promise.resolve(snap); if (!snap.metadata.hasPendingWrites) jadwalSegarkan(); }
     }, err => {
       hentikanPengajuan(); // dibuat ulang pada pemanggilan berikutnya
       if (pertama) { pertama = false; tolak(err); } else console.warn('Listener pengajuan berhenti:', err && err.code);
