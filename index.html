@@ -552,6 +552,16 @@
     .lv .lv-acts { display: flex; flex-wrap: wrap; gap: .3rem; justify-content: flex-end; }
     .lv .undangan-banner { max-width: 460px; }
     .lv .cat-row td { border-top: 0 !important; padding-top: 0 !important; }
+    /* Paket gabungan: baris induk + daftar paket anggota */
+    .lv tbody tr.row-gabungan td { border-top: 2px solid var(--line2); }
+    .lv tbody tr.row-gabungan td:first-child { box-shadow: inset 3px 0 0 var(--blue); }
+    .lv tr.gab-sub td { padding-top: .35rem; padding-bottom: .35rem; background: rgba(56,189,248,.04); }
+    .lv .gab-sub-line { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; padding-left: .4rem; }
+    .lv .gab-sub-ic { color: var(--muted); }
+    .lv .gab-sub-main { flex: 1 1 260px; min-width: 200px; }
+    .lv .gab-sub-hps { min-width: 120px; text-align: right; font-weight: 700; }
+    .lv tr.gab-det td { background: rgba(56,189,248,.07); }
+    .lv tr.gab-det td:first-child { box-shadow: inset 3px 0 0 var(--line2); }
     .lv .cat-row .cat-box { margin: 0 0 .6rem; font-size: .92rem; padding: .75rem 1rem; }
     .lv .cat-row .cat-hint { margin: 0 0 .5rem; }
 
@@ -1254,6 +1264,29 @@
 </div>
 
 <!-- =============================== MODAL AKSI VERIFIKASI (ADMIN / POKJA) =============================== -->
+<div class="modal fade" id="modalGabung" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Gabung Paket</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div class="fw-bold mb-1" id="gabungOpd"></div>
+        <div class="small-note mb-3">Hanya paket Konsolidasi milik OPD ini dengan penyedia yang sama. Paket asli tetap tersimpan dan dapat dipisahkan lagi.</div>
+        <label class="form-label" for="gabungPenyedia">Penyedia</label>
+        <select class="form-select mb-3" id="gabungPenyedia"></select>
+        <div id="gabungList"></div>
+        <div class="alert alert-secondary py-2 small mb-0" id="gabungTotal"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-line" data-bs-dismiss="modal">Batal</button>
+        <button type="button" class="btn btn-ok" id="btnGabungOk" disabled>Gabungkan</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div class="modal fade" id="modalAksi" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
     <div class="modal-content">
@@ -1428,6 +1461,7 @@
         <div class="guide-step"><div class="guide-no">4</div><div><h6>Delegasi ke Pokja / Pejabat Pengadaan</h6><p>Pada paket Tahap 2, klik <b>Delegasikan</b> atau <b>Ganti verifikator</b>. Paket Non Konsolidasi di atas Rp 200 Juta didelegasikan ke Pokja; paket lainnya ke Pejabat Pengadaan. Menu List Pokja &amp; PP menampilkan paket yang dipegang tiap verifikator.</p></div></div>
         <div class="guide-step"><div class="guide-no">5</div><div><h6>Kelola Pengguna</h6><p>Aktifkan atau ubah status akun yang mendaftar. Jumlah akun yang menunggu ditampilkan di menu. Tombol <b>Export CSV OPD</b> (di sini atau di Dashboard) mengunduh daftar seluruh OPD (sama dengan pilihan di form daftar akun) beserta status akun dan pengajuannya. Tombol <b>Export CSV Pengajuan</b> (di Dashboard atau halaman pengajuan) mengunduh rincian setiap paket.</p></div></div>
         <div class="guide-step"><div class="guide-no">6</div><div><h6>Kertas Kerja dan klarifikasi</h6><p>Gunakan <b>Kertas Kerja</b> untuk melihat atau mencetak hasil formulir, dan tombol percakapan untuk klarifikasi dengan OPD.</p></div></div>
+        <div class="guide-step"><div class="guide-no">7</div><div><h6>Gabung Paket</h6><p>Tombol <b>Gabung Paket</b> di dalam kartu OPD (tersedia untuk Admin dan Pejabat Pengadaan; Pejabat Pengadaan hanya dapat menggabungkan paket yang didelegasikan kepadanya) menggabungkan beberapa paket Konsolidasi dengan penyedia yang sama menjadi 1 transaksi. Paket gabungan tampil sebagai satu baris (total HPS dan status), dan paket anggotanya terdaftar di bawahnya; klik <b>Detail</b> pada paket anggota untuk membuka dokumen dan aksinya. Pelaksana transaksi mengikuti total HPS (di atas Rp 200 Juta oleh PPK). Gunakan <b>Pisahkan</b> pada baris gabungan untuk membatalkan (Admin atau Pejabat Pengadaan).</p></div></div>
        </div>
        <div data-guide="Pokja" style="display:none">
         <div class="guide-step"><div class="guide-no">1</div><div><h6>Paket yang didelegasikan</h6><p>Menu Verifikasi Dokumen menampilkan paket yang sudah lolos Tahap 1 dan didelegasikan kepada Anda.</p></div></div>
@@ -1727,6 +1761,8 @@ const isAdmin = r => r === 'Admin' || r === 'Tim Konsolidasi';
 const isAdminPenuh = r => r === 'Admin';
 const ROLE_PP = 'Pejabat Pengadaan';
 const isPP = r => r === ROLE_PP;
+// Gabung / pisah paket: Admin (termasuk Tim Konsolidasi) dan Pejabat Pengadaan (hanya paket yang didelegasikan kepadanya)
+const bolehGabung = r => isAdmin(r) || isPP(r);
 // Pokja dan Pejabat Pengadaan sama-sama verifikator Tahap 2: tampilan dan hak akses mengikuti satu jalur
 const isPokja = r => r === 'Pokja' || r === ROLE_PP;
 const namaVerif = r => r === ROLE_PP ? 'Pejabat Pengadaan' : 'Pokja';
@@ -1776,6 +1812,53 @@ const dokWajibFase = (status, j, metode) => STATUS_DOK_TAHAP2.indexOf(status) >=
 const dokWajibItem = p => { const j = jalurDari(p.Jenis_Tenaga_Alih_Daya, p.Calon_Penyedia, p.Nilai_HPS); return dokWajibDari(j, p.Metode || j.metode); };
 const namaPelaksana = j => j.pelaksana === 'PPK' ? 'PPK' : namaVerif(j.pelaksana);
 const ketJalur = j => j.label + '. Verifikasi Tahap 2 oleh ' + namaVerif(j.verif) + '. Transaksi dilakukan oleh ' + (j.pelaksana === 'PPK' ? 'PPK' : namaVerif(j.pelaksana)) + '.';
+/* ---- Gabung paket (Admin): beberapa paket satu OPD ditransaksikan 1 kali ----
+ * Paket asli tidak dihapus atau diubah nilainya; hanya diberi penanda gabung_* sehingga bisa dipisahkan lagi.
+ * Syarat: OPD sama, penyedia sama, semua paket Konsolidasi, tidak sedang ditolak. */
+const MAKS_GABUNG = 10; // batas aman jumlah dokumen dalam satu transaksi Firestore
+const STATUS_TIDAK_GABUNG = ['Ditolak', 'Penyedia Ditolak'];
+const bisaDigabung = p => !p.gabung_id && STATUS_TIDAK_GABUNG.indexOf(p.status) < 0 && isKonsolidasi(p.jenis_tenaga_alih_daya, p.calon_penyedia);
+// Calon gabungan: dikelompokkan per OPD + penyedia, hanya kelompok berisi 2 paket atau lebih
+function calonGabungan(all) {
+  const peta = {};
+  all.filter(bisaDigabung).forEach(p => {
+    const k = p.opd_pengaju + '|' + normNama(p.calon_penyedia);
+    (peta[k] = peta[k] || { opd: p.opd_pengaju, penyedia: p.calon_penyedia, paket: [] }).paket.push(p);
+  });
+  return Object.values(peta).filter(g => g.paket.length >= 2);
+}
+// Keadaan terkini sebuah gabungan. lihatSemua = false untuk verifikator yang hanya melihat paket delegasinya.
+function infoGabungan(gid, all, lihatSemua) {
+  const a = all.filter(p => p.gabung_id === gid);
+  if (!a.length) return null;
+  const ids = a[0].gabung_anggota || a.map(p => p._id);
+  const utuh = ids.every(id => a.some(p => p._id === id));
+  let alasan = '';
+  if (lihatSemua && (!utuh || a.length < 2)) alasan = 'ada paket anggota yang sudah dihapus';
+  else if (a.some(p => STATUS_TIDAK_GABUNG.indexOf(p.status) >= 0)) alasan = 'ada paket yang ditolak';
+  else if (a.some(p => normNama(p.calon_penyedia) !== normNama(a[0].calon_penyedia))) alasan = 'penyedianya tidak lagi sama';
+  else if (a.some(p => !isKonsolidasi(p.jenis_tenaga_alih_daya, p.calon_penyedia))) alasan = 'ada paket yang bukan Konsolidasi';
+  // Bila tidak semua anggota terlihat, pakai total yang dicatat saat digabung
+  const total = utuh ? a.reduce((n, p) => n + (Number(p.nilai_hps) || 0), 0) : Number(a[0].gabung_total) || 0;
+  return { id: gid, jumlah: ids.length, total, utuh, sah: !alasan, alasan, penyedia: a[0].calon_penyedia,
+    pelaksana: total > BATAS_HPS ? 'PPK' : ROLE_PP,
+    paket: a.map(p => ({ id: p._id, nama: p.nama_paket, jenis: p.jenis_tenaga_alih_daya, jumlah: Number(p.jumlah_tenaga) || 0, hps: Number(p.nilai_hps) || 0, status: p.status })) };
+}
+// Pelaksana transaksi paket gabungan ditentukan oleh TOTAL HPS, karena transaksinya satu
+const jalurGabungan = (jl, g) => g && g.sah ? Object.assign({}, jl, { pelaksana: g.pelaksana }) : jl;
+function barisGabungan(g) {
+  if (!g) return '';
+  if (!g.sah) return '<div class="lv-sub text-warning"><i class="bi bi-exclamation-triangle-fill"></i> Gabungan ' + esc(g.id) + ' tidak berlaku: ' + esc(g.alasan) + '.</div>';
+  return '<div class="lv-sub"><span class="badge bg-info-subtle text-info"><i class="bi bi-link-45deg"></i> Gabungan ' + esc(g.id) + '</span> ' + g.jumlah + ' paket, total ' + rp(g.total) +
+    (g.utuh ? '' : ' (saat digabung)') + ', 1 transaksi oleh <b>' + esc(g.pelaksana === 'PPK' ? 'PPK' : namaVerif(g.pelaksana)) + '</b></div>';
+}
+// Bagian atas kartu OPD (tampilan Admin): tombol Gabung Paket. Gabungan yang sudah ada tampil sebagai satu baris di daftar.
+function panelGabungan(namaOpd) {
+  if (!bolehGabung(state.role)) return '';
+  const calon = (state.calon || {})[namaOpd] || 0;
+  if (!calon) return '';
+  return '<div class="px-3 py-2"><button type="button" class="btn btn-sm btn-line" data-act="gabung" data-opd="' + esc(namaOpd) + '"><i class="bi bi-link-45deg me-1"></i>Gabung Paket</button></div>';
+}
 const isOpd = r => r === 'OPD';
 // Admin dan Pejabat Pengadaan boleh menyetujui walau Surat Permohonan, Justifikasi PPK, Analisis Pasar (dan metode) belum ada.
 // KAK dan HPS tetap wajib. Pokja tetap harus menunggu semua dokumen lengkap.
@@ -1788,6 +1871,8 @@ const state = {
   filter: '', cari: '', urut: 'terbaru', tab: 'dashboard', dash: null, rekap: null, rekapFilter: '', penyedia: null, pen: { nama: '', total: 0, jumlah: 0, ada: false, isNonUmkk: false },
   satker: '', ref: null, akun: null, detId: 0, editingId: null, dokId: null, konfirmasiAksi: null, klarId: null, klarSub: null,
   expandedOpd: {}, // Menyimpan state toggle OPD di tampilan Admin / Pokja
+  expandedGab: {}, // Paket gabungan: false = daftar paket anggota disembunyikan (bawaan terbuka)
+  expandedDet: {}, // Paket anggota gabungan: true = detail lengkap dibuka
   grup: 'konsolidasi', deleg: {}
 };
 
@@ -1890,7 +1975,7 @@ const snapPengajuan = () => {
 const TTL_USERS = 900000; // 15 menit; otomatis dibersihkan saat ada perubahan akun
 const snapUsers = () => ambilCache('users:all', () => fbDb.collection('users').get(), TTL_USERS);
 const FUNGSI_BACA = new Set(['getPeriode', 'getReferensi', 'getAkun', 'getRekapOpd', 'getDataPengajuan', 'cekPenyedia', 'getPengajuan',
-  'getPenyedia', 'getDetailPenyedia', 'getKlarifikasi', 'kirimKlarifikasi', 'getRekapKatalog', 'unduhDokumen', 'login', 'mintaResetPassword', 'prosesResetPassword']);
+  'getPenyedia', 'getDetailPenyedia', 'calonGabung', 'getKlarifikasi', 'kirimKlarifikasi', 'getRekapKatalog', 'unduhDokumen', 'login', 'mintaResetPassword', 'prosesResetPassword']);
 
 const api = async (fn, ...args) => {
   switch (fn) {
@@ -2234,6 +2319,16 @@ const api = async (fn, ...args) => {
 
       // Kelompok Konsolidasi / Non Konsolidasi (berdasarkan jenis tenaga alih daya)
       if (!state.ref) await muatReferensi();
+      const semuaDok = all;
+      // Gabungan yang ada dan calon gabungan per OPD (hanya Admin)
+      const gabungan = {}, calon = {};
+      if (isAdmin(state.role)) {
+        Array.from(new Set(all.map(p => p.gabung_id).filter(Boolean))).forEach(gid => {
+          const opd = all.find(p => p.gabung_id === gid).opd_pengaju;
+          (gabungan[opd] = gabungan[opd] || []).push(infoGabungan(gid, all, true));
+        });
+      }
+      if (bolehGabung(state.role)) calonGabungan(all).forEach(g => { calon[g.opd] = (calon[g.opd] || 0) + 1; });
       const konsOf = p => isKonsolidasi(p.jenis_tenaga_alih_daya, p.calon_penyedia);
       const grupAll = { konsolidasi: 0, non: 0 };
       all.forEach(p => { grupAll[konsOf(p) ? 'konsolidasi' : 'non']++; });
@@ -2315,6 +2410,15 @@ const api = async (fn, ...args) => {
       else if (opsi.urut === 'hps_asc') filtered.sort((a, b) => hpsOf(a) - hpsOf(b) || msUrut(b.created_at) - msUrut(a.created_at));
       else filtered.sort((a, b) => msUrut(b.created_at) - msUrut(a.created_at)); // terbaru (bawaan)
 
+      // Anggota satu gabungan dirapatkan di posisi anggota pertama, agar tampil sebagai satu paket gabungan
+      { const grupGab = {}, susun = [];
+        filtered.forEach(p => {
+          if (!p.gabung_id) { susun.push(p); return; }
+          if (!grupGab[p.gabung_id]) { grupGab[p.gabung_id] = []; susun.push(grupGab[p.gabung_id]); }
+          grupGab[p.gabung_id].push(p);
+        });
+        filtered = susun.flat(); }
+
       // Pagination sisi klien
       const hal = opsi.halaman || 1, uk = opsi.ukuran || UKURAN_HALAMAN;
       const paged = filtered.slice((hal - 1) * uk, hal * uk);
@@ -2326,6 +2430,7 @@ const api = async (fn, ...args) => {
         const metode = metodeEfektif(jl, p.metode);
         const tahap2Dok = STATUS_DOK_TAHAP2.indexOf(p.status) >= 0;
         const dokWajib = dokWajibFase(p.status, jl, metode);
+        const gab = p.gabung_id ? infoGabungan(p.gabung_id, semuaDok, isAdmin(state.role) || isOpd(state.role)) : null;
         return {
           ID_Pengajuan           : p._id,
           Timestamp              : tsToStr(p.created_at),
@@ -2340,6 +2445,7 @@ const api = async (fn, ...args) => {
           UndanganKlarifikasi    : p.undangan_klarifikasi || null,
           RiwayatPenyedia        : p.riwayat_penyedia || [],
           PokjaDitugaskan        : p.pokja_ditugaskan || '',
+          Gabungan               : gab,
           Konsolidasi            : konsOf(p),
           VerifikatorTahap1      : p.verifikator_tahap1,
           TglTahap1              : p.tgl_verifikasi_tahap1,
@@ -2353,7 +2459,7 @@ const api = async (fn, ...args) => {
           Dok                    : dok,
           DokWajib               : dokWajib,
           Metode                 : metode,
-          Jalur                  : jl,
+          Jalur                  : jalurGabungan(jl, gab),
           DokWajibTahap2         : dokWajibDari(jl, metode),
           Tahap2Dok              : tahap2Dok,
           PerluMetode            : tahap2Dok && jl.metodePilih && !metode,
@@ -2362,7 +2468,7 @@ const api = async (fn, ...args) => {
         };
       });
 
-      return { list, total: filtered.length, halaman: hal, ukuran: uk, ringkasan: { total: tot, limit: LIMIT, jumlah: j, grup: grupAll }, delegasi, dash };
+      return { list, total: filtered.length, halaman: hal, ukuran: uk, ringkasan: { total: tot, limit: LIMIT, jumlah: j, grup: grupAll }, delegasi, dash, gabungan, calon };
     }
 
     /* ---- AKUMULASI PER PENYEDIA ---- */
@@ -2593,7 +2699,10 @@ const api = async (fn, ...args) => {
       if (!state.ref) await muatReferensi();
       if (['Disetujui', 'Revisi Dokumen', 'Ditolak'].indexOf(statusBaru) >= 0 && ['Menunggu Verifikasi Tahap 2', 'Revisi Dokumen', 'Lolos Tahap 1'].indexOf(pd.status) < 0)
         throw new Error('Status paket sudah berubah menjadi "' + pd.status + '". Muat ulang data lalu periksa kembali.');
-      const jlU = jalurDari(pd.jenis_tenaga_alih_daya, pd.calon_penyedia, pd.nilai_hps);
+      const jlAsli = jalurDari(pd.jenis_tenaga_alih_daya, pd.calon_penyedia, pd.nilai_hps);
+      const jlU = pd.gabung_id
+        ? jalurGabungan(jlAsli, infoGabungan(pd.gabung_id, (await snapPengajuan()).docs.map(d => ({ _id: d.id, ...d.data() })), isAdmin(state.role)))
+        : jlAsli;
       const pelaksanaTxt = jlU.pelaksana === 'PPK' ? 'PPK' : namaVerif(jlU.pelaksana);
       // Verifikasi Tahap 2 hanya oleh peran yang sesuai jalur paket (Pokja atau Pejabat Pengadaan)
       if (isPokja(state.role) && jlU.verif !== state.role) throw new Error('Paket ini diverifikasi Tahap 2 oleh ' + namaVerif(jlU.verif) + ', bukan ' + namaVerif(state.role) + '.');
@@ -2668,6 +2777,71 @@ const api = async (fn, ...args) => {
         created_at: firebase.firestore.FieldValue.serverTimestamp()
       });
       return { ok: true, message: labelB + '. Status ' + id + ' kembali ke ' + BATAL.ke + '.' };
+    }
+
+    /* ---- GABUNG / PISAH PAKET (Admin) ---- */
+    case 'calonGabung': {
+      const [opd] = args;
+      if (!bolehGabung(state.role)) throw new Error('Hanya Admin atau Pejabat Pengadaan yang dapat menggabungkan paket.');
+      if (!state.ref) await muatReferensi();
+      const snap = await snapPengajuan();
+      return { ok: true, grup: calonGabungan(snap.docs.map(d => ({ _id: d.id, ...d.data() })).filter(p => p.opd_pengaju === opd)) };
+    }
+
+    case 'gabungPaket': {
+      if (!bolehGabung(state.role)) throw new Error('Hanya Admin atau Pejabat Pengadaan yang dapat menggabungkan paket.');
+      const ids = Array.from(new Set(args[0] || []));
+      if (ids.length < 2) throw new Error('Pilih minimal 2 paket.');
+      if (ids.length > MAKS_GABUNG) throw new Error('Maksimal ' + MAKS_GABUNG + ' paket dalam satu gabungan.');
+      if (!state.ref) await muatReferensi();
+      const gid = 'GBG-' + ids[0].replace(/^PGJ-/, '');
+      let total = 0;
+      // Diperiksa ulang dari data server di dalam transaksi agar tidak memakai data lama di layar
+      await fbDb.runTransaction(async tx => {
+        const refs = ids.map(id => fbDb.collection('pengajuan').doc(id));
+        const snaps = [];
+        for (const r of refs) snaps.push(await tx.get(r));
+        if (snaps.some(x => !x.exists)) throw new Error('Ada paket yang sudah dihapus. Muat ulang data.');
+        const data = snaps.map(x => x.data());
+        if (data.some(d => d.opd_pengaju !== data[0].opd_pengaju)) throw new Error('Paket hanya dapat digabung dalam OPD yang sama.');
+        if (data.some(d => normNama(d.calon_penyedia) !== normNama(data[0].calon_penyedia))) throw new Error('Penyedia semua paket harus sama.');
+        if (!data.every(bisaDigabung)) throw new Error('Semua paket harus Konsolidasi, tidak ditolak, dan belum tergabung. Muat ulang data.');
+        if (isPP(state.role) && data.some(d => d.pokja_ditugaskan !== state.username)) throw new Error('Pejabat Pengadaan hanya dapat menggabungkan paket yang didelegasikan kepadanya.');
+        total = data.reduce((n, d) => n + (Number(d.nilai_hps) || 0), 0);
+        const pelaksana = total > BATAS_HPS ? 'PPK' : namaVerif(ROLE_PP);
+        refs.forEach(r => {
+          tx.update(r, { gabung_id: gid, gabung_anggota: ids, gabung_total: total, gabung_oleh: state.username, gabung_pada: new Date().toISOString() });
+          tx.set(r.collection('klarifikasi').doc(), {
+            pengirim: state.username, role: state.role, created_at: firebase.firestore.FieldValue.serverTimestamp(),
+            pesan: '[Paket Digabung: ' + gid + '] ' + ids.length + ' paket (' + ids.join(', ') + ') digabung menjadi 1 transaksi. Total HPS ' + rp(total) + '. Transaksi dilakukan oleh ' + pelaksana + '.'
+          });
+        });
+      });
+      return { ok: true, message: ids.length + ' paket digabung (' + gid + '), total ' + rp(total) + '.' };
+    }
+
+    case 'pisahPaket': {
+      if (!bolehGabung(state.role)) throw new Error('Hanya Admin atau Pejabat Pengadaan yang dapat memisahkan paket.');
+      const [gid] = args;
+      let qG = fbDb.collection('pengajuan').where('gabung_id', '==', gid);
+      if (isPP(state.role)) qG = qG.where('pokja_ditugaskan', '==', state.username); // hanya paket miliknya
+      const snap = await qG.get();
+      if (snap.empty) return { ok: false, message: 'Gabungan ' + gid + ' sudah tidak ada.' };
+      if (isPP(state.role)) {
+        const anggota = snap.docs[0].data().gabung_anggota || [];
+        if (snap.size < anggota.length) throw new Error('Gabungan ini mencakup paket yang tidak didelegasikan kepada Anda. Hubungi Admin untuk memisahkannya.');
+      }
+      const HAPUS = firebase.firestore.FieldValue.delete();
+      const b = fbDb.batch();
+      snap.docs.forEach(d => {
+        b.update(d.ref, { gabung_id: HAPUS, gabung_anggota: HAPUS, gabung_total: HAPUS, gabung_oleh: HAPUS, gabung_pada: HAPUS });
+        b.set(d.ref.collection('klarifikasi').doc(), {
+          pengirim: state.username, role: state.role, created_at: firebase.firestore.FieldValue.serverTimestamp(),
+          pesan: '[Paket Dipisahkan: ' + gid + '] Paket kembali ditransaksikan sendiri.'
+        });
+      });
+      await b.commit();
+      return { ok: true, message: 'Gabungan ' + gid + ' dipisahkan.' };
     }
 
     /* ---- HAPUS PAKET PENGAJUAN (khusus Admin) ---- */
@@ -3170,6 +3344,7 @@ async function muatData(tambah, segarkan) {
     const r = await call('getPengajuan', { halaman: 1, ukuran: UKURAN_HALAMAN * jumlahHal, status: state.filter, cari: state.cari, urut: state.urut, grup: isOpd(state.role) ? '' : state.grup });
     if (token !== tokenMuat) return; // sudah ada pemuatan yang lebih baru
     state.halaman = jumlahHal; state.list = r.list;
+    state.gabungan = r.gabungan || {}; state.calon = r.calon || {};
     state.total = r.total; state.ringkasan = r.ringkasan; state.deleg = r.delegasi || {}; state.dash = r.dash || state.dash;
   } catch (e) { if (token !== tokenMuat) return; gagal(e); }
   state.memuat = false;
@@ -3364,14 +3539,16 @@ function kelasBaris(st) {
        : st === 'Disetujui' ? 'row-disetujui'
        : (st === 'Menunggu Verifikasi Tahap 1' || st === 'Pending' || st === 'Undangan Klarifikasi') ? 'row-awal' : '';
 }
-function tabelList(list) {
-  if (!list.length) return '<div class="empty"><i class="bi bi-inbox"></i>' + (state.filter || state.cari ? 'Tidak ada pengajuan yang cocok.' : 'Belum ada pengajuan dari OPD Anda.') + '</div>';
-  return '<div class="table-responsive"><table class="tbl lv"><thead><tr><th>No</th><th>Paket</th><th>Penyedia</th><th>Dokumen</th><th style="text-align:right">HPS</th><th>Status</th>' + (isPokja(state.role) ? '' : '<th style="text-align:right">Aksi</th>') + '</tr></thead><tbody>' +
-    list.map((p, i) => '<tr class="' + kelasBaris(p.Status) + '">' +
-      '<td>' + (i + 1) + '</td>' +
+// Satu baris paket penuh (tampilan lengkap: dokumen, aksi, catatan). attr = atribut tambahan pada <tr>; dalamGabungan = true
+// bila paket ini anggota gabungan yang sah (info gabungan sudah tampil di baris induk).
+function barisPaket(p, no, attr, dalamGabungan) {
+  attr = attr || '';
+  return '<tr class="' + kelasBaris(p.Status) + '"' + attr + '>' +
+      '<td>' + no + '</td>' +
       '<td style="min-width:260px"><div class="lv-nama">' + esc(p.Nama_Paket) + '</div>' +
         '<div class="lv-sub">' + esc(p.ID_Pengajuan) + ', ' + esc(p.Timestamp) + '</div>' +
         '<div class="lv-sub">' + esc(p.Jenis_Tenaga_Alih_Daya) + ', ' + p.Jumlah_Tenaga + ' orang' + badgeGrup(p.Konsolidasi) + '</div>' +
+        (dalamGabungan ? '' : barisGabungan(p.Gabungan)) +
         (!isOpd(state.role) && p.PokjaDitugaskan ? '<div class="lv-sub">' + esc(namaVerif(p.Jalur.verif)) + ': <b>' + esc(p.PokjaDitugaskan) + '</b></div>' : '') +
         '<div class="lv-sub">Tahap 2: ' + esc(namaVerif(p.Jalur.verif)) + ', transaksi: ' + esc(namaPelaksana(p.Jalur)) + (p.Metode ? ', metode: ' + esc(p.Metode) : '') + '</div>' +
         (urlAman(p.Link_Katalog) ? '<div class="lv-sub"><a class="lv-link" href="' + esc(String(p.Link_Katalog).trim()) + '" target="_blank" rel="noopener noreferrer" title="Buka link katalog"><i class="bi bi-box-arrow-up-right"></i> Link katalog</a></div>' : '') +
@@ -3384,8 +3561,71 @@ function tabelList(list) {
       (isPokja(state.role) ? '' : '<td><div class="lv-acts">' + aksiKartu(p) + '</div></td>') +
     '</tr>' +
     // Catatan verifikator (persetujuan / revisi / penolakan) di baris tersendiri selebar tabel agar mudah dibaca
-    (catatanBox(p) ? '<tr class="cat-row ' + kelasBaris(p.Status) + '"><td></td><td colspan="' + (isPokja(state.role) ? 5 : 6) + '">' + catatanBox(p) + '</td></tr>' : '')
-    ).join('') + '</tbody></table></div>';
+    (catatanBox(p) ? '<tr class="cat-row ' + kelasBaris(p.Status) + '"' + attr + '><td></td><td colspan="' + (isPokja(state.role) ? 5 : 6) + '">' + catatanBox(p) + '</td></tr>' : '');
+}
+
+// Paket gabungan: 1 baris induk (total HPS, status, Pisahkan) + daftar paket anggota di bawahnya yang bisa dibuka detailnya
+function barisGabunganInduk(g, no, byId) {
+  const kol = isPokja(state.role) ? 6 : 7;
+  const buka = state.expandedGab[g.id] !== false;
+  const dimuat = g.paket.map(x => byId[x.id]).filter(Boolean);
+  const orang = g.paket.reduce((n, x) => n + x.jumlah, 0);
+  const stSama = g.paket.every(x => x.status === g.paket[0].status);
+  const statusUnik = Array.from(new Set(g.paket.map(x => x.status)));
+  const lengkap = dimuat.filter(x => x.DokLengkap).length;
+  const verif = dimuat.length ? namaVerif(dimuat[0].Jalur.verif) : '';
+  const pisahBtn = bolehGabung(state.role) ? '<button type="button" class="btn btn-sm btn-quiet" data-act="pisah" data-id="' + esc(g.id) + '"><i class="bi bi-scissors me-1"></i>Pisahkan</button>' : '';
+  const awal = '<tr class="row-gabungan ' + (stSama ? kelasBaris(g.paket[0].status) : '') + '">' +
+    '<td>' + no + '</td>' +
+    '<td style="min-width:260px"><div class="lv-nama"><i class="bi bi-link-45deg text-info"></i> Paket Gabungan ' + esc(g.id) + '</div>' +
+      '<div class="lv-sub">' + g.jumlah + ' paket, ' + orang + ' orang' + badgeGrup(true) + '</div>' +
+      '<div class="lv-sub">' + (verif ? 'Tahap 2: ' + esc(verif) + ', ' : '') + '1 transaksi oleh <b>' + esc(g.pelaksana === 'PPK' ? 'PPK' : namaVerif(g.pelaksana)) + '</b>' + (g.utuh ? '' : ' (total saat digabung)') + '</div>' +
+    '</td>' +
+    '<td>' + esc(g.penyedia) + (isNonUmkk(g.penyedia) ? '<span class="badge bg-primary-subtle text-primary ms-1">Non UMKK</span>' : '<span class="badge bg-warning-subtle text-warning ms-1">UMKK</span>') + '</td>' +
+    '<td><span class="small-note">' + (dimuat.length ? lengkap + ' dari ' + dimuat.length + ' paket lengkap' : '-') + '</span></td>' +
+    '<td class="num">' + rp(g.total) + '</td>' +
+    '<td>' + statusUnik.map(badgeStatus).join(' ') + '</td>' +
+    (isPokja(state.role) ? '' : '<td><div class="lv-acts">' +
+      '<button type="button" class="btn btn-sm btn-line" data-gab-toggle="' + esc(g.id) + '"><i class="bi bi-chevron-' + (buka ? 'up' : 'down') + ' me-1"></i>' + (buka ? 'Sembunyikan' : 'Lihat') + ' ' + g.jumlah + ' paket</button>' +
+      pisahBtn +
+    '</div></td>') +
+  '</tr>';
+  // Pokja tidak punya kolom aksi: tombol sembunyikan/lihat diletakkan di baris sub
+  const tglPokja = isPokja(state.role)
+    ? '<tr class="gab-sub"><td></td><td colspan="' + (kol - 1) + '"><button type="button" class="btn btn-sm btn-line" data-gab-toggle="' + esc(g.id) + '"><i class="bi bi-chevron-' + (buka ? 'up' : 'down') + ' me-1"></i>' + (buka ? 'Sembunyikan' : 'Lihat') + ' ' + g.jumlah + ' paket</button> ' + pisahBtn + '</td></tr>' : '';
+  if (!buka) return awal + tglPokja;
+  const anak = g.paket.map(x => {
+    const it = byId[x.id], det = !!state.expandedDet[x.id];
+    const ringkas = '<tr class="gab-sub ' + kelasBaris(x.status) + '"><td></td><td colspan="' + (kol - 1) + '">' +
+      '<div class="gab-sub-line">' +
+        '<i class="bi bi-arrow-return-right gab-sub-ic"></i>' +
+        '<div class="gab-sub-main"><div class="lv-nama">' + esc(x.nama) + '</div>' +
+          '<div class="lv-sub">' + esc(x.id) + ', ' + esc(x.jenis) + ', ' + x.jumlah + ' orang</div></div>' +
+        '<div class="gab-sub-hps num">' + rp(x.hps) + '</div>' +
+        '<div class="gab-sub-st">' + badgeStatus(x.status) + '</div>' +
+        (it ? '<button type="button" class="btn btn-sm btn-line" data-det-toggle="' + esc(x.id) + '"><i class="bi bi-chevron-' + (det ? 'up' : 'down') + ' me-1"></i>' + (det ? 'Tutup' : 'Detail') + '</button>'
+            : '<span class="small-note" title="Paket ini tidak ikut termuat pada daftar saat ini">-</span>') +
+      '</div></td></tr>';
+    return ringkas + (it && det ? barisPaket(it, '', ' data-det-of="' + esc(x.id) + '"', true).replace(/<tr class="/g, '<tr class="gab-det ') : '');
+  }).join('');
+  return awal + tglPokja + anak;
+}
+
+function tabelList(list) {
+  if (!list.length) return '<div class="empty"><i class="bi bi-inbox"></i>' + (state.filter || state.cari ? 'Tidak ada pengajuan yang cocok.' : 'Belum ada pengajuan dari OPD Anda.') + '</div>';
+  const byId = {}; list.forEach(p => { byId[p.ID_Pengajuan] = p; });
+  const sudah = {}; let no = 0;
+  const baris = list.map(p => {
+    const g = p.Gabungan;
+    if (g && g.sah) {
+      if (sudah[g.id]) return '';
+      sudah[g.id] = true;
+      return barisGabunganInduk(g, ++no, byId);
+    }
+    return barisPaket(p, ++no, '', false);
+  }).join('');
+  return '<div class="table-responsive"><table class="tbl lv"><thead><tr><th>No</th><th>Paket</th><th>Penyedia</th><th>Dokumen</th><th style="text-align:right">HPS</th><th>Status</th>' + (isPokja(state.role) ? '' : '<th style="text-align:right">Aksi</th>') + '</tr></thead><tbody>' +
+    baris + '</tbody></table></div>';
 }
 
 // Admin & Pokja: pemisah Group Konsolidasi / Non Konsolidasi
@@ -3475,6 +3715,7 @@ function renderGrid() {
           '</div>' +
         '</div>' +
         '<div class="opd-content" style="display:' + (isExpanded ? '' : 'none') + '">' +
+          panelGabungan(gOpd.nama) +
           isi +
         '</div>' +
       '</div>';
@@ -4187,14 +4428,15 @@ async function exportCsvPengajuan(e) {
       'Calon Penyedia', 'Pagu Anggaran (Rp)', 'Nilai HPS (Rp)', 'Kelompok', 'Status', 'Tahap', 'Tanggal Pengajuan (WIB)',
       'Verifikator Tahap 1', 'Tanggal Verifikasi Tahap 1 (WIB)', 'Verifikator Tahap 2 Ditugaskan', 'Verifikator Tahap 2', 'Tanggal Verifikasi Tahap 2 (WIB)',
       'Link KAK', 'Link HPS', 'Link Katalog', 'Catatan Umum',
-      'Peran Verifikator Tahap 2', 'Pelaksana Transaksi', 'Metode', 'Link Surat Pengajuan', 'Link Justifikasi PPK', 'Link Analisis Pasar'];
+      'Peran Verifikator Tahap 2', 'Pelaksana Transaksi', 'Metode', 'Link Surat Pengajuan', 'Link Justifikasi PPK', 'Link Analisis Pasar', 'ID Gabungan', 'Total HPS Gabungan (Rp)'];
     const baris = list.map((p, i) => [i + 1, p._id, p.opd_pengaju, p.nama_paket, p.kode_rup, p.jenis_tenaga_alih_daya, p.jumlah_tenaga,
       p.calon_penyedia, Number(p.pagu_anggaran) || '', Number(p.nilai_hps) || '',
       isKonsolidasi(p.jenis_tenaga_alih_daya, p.calon_penyedia) ? 'Konsolidasi' : 'Non Konsolidasi', p.status, p.tahap || 1, tglCsv(ms(p.created_at)),
       p.verifikator_tahap1, tglCsv(ms(p.tgl_verifikasi_tahap1)), p.pokja_ditugaskan, p.verifikator_tahap2, tglCsv(ms(p.tgl_verifikasi_tahap2)),
       tautan(p.dokumen_kak), tautan(p.dokumen_hps), p.link_katalog, p.catatan_umum].concat((() => {
-        const jl = jalurDari(p.jenis_tenaga_alih_daya, p.calon_penyedia, p.nilai_hps);
-        return [namaVerif(jl.verif), namaPelaksana(jl), metodeEfektif(jl, p.metode) || '', tautan(p.dokumen_surat), tautan(p.dokumen_justifikasi), tautan(p.dokumen_analisis)];
+        const g = p.gabung_id ? infoGabungan(p.gabung_id, list, true) : null;
+        const jl = jalurGabungan(jalurDari(p.jenis_tenaga_alih_daya, p.calon_penyedia, p.nilai_hps), g);
+        return [namaVerif(jl.verif), namaPelaksana(jl), metodeEfektif(jl, p.metode) || '', tautan(p.dokumen_surat), tautan(p.dokumen_justifikasi), tautan(p.dokumen_analisis), p.gabung_id || '', g ? g.total : ''];
       })()));
     unduhCsv('data-pengajuan-' + tglCsv(Date.now()).slice(0, 10) + '.csv', [kepala].concat(baris));
     toast('CSV diunduh: ' + list.length + ' paket pengajuan.', 'success');
@@ -4824,6 +5066,10 @@ document.addEventListener('click', e => {
 });
 
 document.addEventListener('click', e => {
+  const tg = e.target.closest('[data-gab-toggle]');
+  if (tg) { const id = tg.dataset.gabToggle; state.expandedGab[id] = state.expandedGab[id] === false; renderGrid(); return; }
+  const td = e.target.closest('[data-det-toggle]');
+  if (td) { const id = td.dataset.detToggle; state.expandedDet[id] = !state.expandedDet[id]; renderGrid(); return; }
   const gr = e.target.closest('[data-grup]');
   if (gr) { state.grup = gr.dataset.grup; state.expandedOpd = {}; renderGrupBar(); muatData(); return; }
   const dOpen = e.target.closest('[data-dash-open]');
@@ -4839,6 +5085,8 @@ document.addEventListener('click', e => {
   const id = b.dataset.id, act = b.dataset.act;
   if (act === 'pokja-semua') { document.querySelectorAll('#listPokja .opd-group-card').forEach(c => { state.expandedOpd[c.id] = b.dataset.buka === '1'; }); return renderPokja(); }
   if (act === 'akun') return ubahAkun(b.dataset.user, b.dataset.status, b);
+  if (act === 'gabung') return bukaGabung(b.dataset.opd);
+  if (act === 'pisah') return pisahGabung(id, b);
   const itDok = (act === 'dok' || act === 'edit') ? state.list.find(x => x.ID_Pengajuan === id) : null;
   const dokBebasPeriode = itDok && STATUS_OPD_TAHAP2.indexOf(itDok.Status) >= 0;
   if (act === 'kirimulangT2') return kirimUlangTahap2(id, b);
@@ -5825,6 +6073,54 @@ function bukaBatal(id, jenis) {
 }
 
 // Admin: hapus paket pengajuan (konfirmasi dengan mengetik ID pengajuan)
+// Admin: jendela gabung paket
+async function bukaGabung(opd) {
+  try {
+    const r = await call('calonGabung', opd);
+    if (!r.grup.length) return toast('Tidak ada paket yang memenuhi syarat untuk digabung.', 'warning');
+    state.gabungPilih = r.grup;
+    $('#gabungOpd').textContent = opd;
+    $('#gabungPenyedia').innerHTML = r.grup.map((g, i) => '<option value="' + i + '">' + esc(g.penyedia) + ' (' + g.paket.length + ' paket)</option>').join('');
+    isiGabung();
+    bootstrap.Modal.getOrCreateInstance($('#modalGabung')).show();
+  } catch (e) { gagal(e); }
+}
+function isiGabung() {
+  const g = state.gabungPilih[Number($('#gabungPenyedia').value) || 0];
+  $('#gabungList').innerHTML = g.paket.map(p => '<label class="d-flex gap-2 border rounded p-2 mb-2">' +
+    '<input type="checkbox" class="form-check-input flex-shrink-0" value="' + esc(p._id) + '" data-hps="' + (Number(p.nilai_hps) || 0) + '">' +
+    '<span><b>' + esc(p.nama_paket) + '</b><br><span class="small-note">' + esc(p._id) + ' &bull; ' + esc(p.jenis_tenaga_alih_daya) + ', ' + p.jumlah_tenaga + ' orang &bull; ' + rp(p.nilai_hps) + ' &bull; ' + esc(p.status) + '</span></span></label>').join('');
+  hitungGabung();
+}
+function hitungGabung() {
+  const pilih = Array.from(document.querySelectorAll('#gabungList input:checked'));
+  const total = pilih.reduce((n, c) => n + Number(c.dataset.hps), 0);
+  $('#gabungTotal').innerHTML = pilih.length < 2 ? 'Centang minimal 2 paket.'
+    : pilih.length > MAKS_GABUNG ? 'Maksimal ' + MAKS_GABUNG + ' paket.'
+    : pilih.length + ' paket &bull; Total HPS <b>' + rp(total) + '</b> &bull; 1 transaksi oleh <b>' + (total > BATAS_HPS ? 'PPK' : esc(namaVerif(ROLE_PP))) + '</b>';
+  $('#btnGabungOk').disabled = pilih.length < 2 || pilih.length > MAKS_GABUNG;
+}
+$('#gabungPenyedia').addEventListener('change', isiGabung);
+$('#gabungList').addEventListener('change', hitungGabung);
+$('#btnGabungOk').addEventListener('click', async () => {
+  const btn = $('#btnGabungOk');
+  const ids = Array.from(document.querySelectorAll('#gabungList input:checked')).map(c => c.value);
+  busy(btn, true, 'Menggabungkan');
+  try {
+    const r = await call('gabungPaket', ids);
+    bootstrap.Modal.getOrCreateInstance($('#modalGabung')).hide();
+    toast(r.message, 'success'); await muatData(false, true);
+  } catch (e) { gagal(e); }
+  finally { busy(btn, false); }
+});
+async function pisahGabung(gid, btn) {
+  if (!confirm('Pisahkan gabungan ' + gid + '? Setiap paket akan ditransaksikan sendiri.')) return;
+  busy(btn, true, 'Memisahkan');
+  try { const r = await call('pisahPaket', gid); toast(r.message, r.ok === false ? 'warning' : 'success'); await muatData(false, true); }
+  catch (e) { gagal(e); }
+  finally { busy(btn, false); }
+}
+
 function bukaHapus(id) {
   if (!isAdminPenuh(state.role)) { toast('Hanya Admin yang dapat menghapus paket pengajuan.', 'warning'); return; }
   const p = state.list.find(x => x.ID_Pengajuan === id); if (!p) return;
