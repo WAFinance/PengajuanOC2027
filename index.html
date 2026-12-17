@@ -1433,7 +1433,7 @@
         <div class="guide-step"><div class="guide-no">1</div><div><h6>Paket yang didelegasikan</h6><p>Menu Verifikasi Dokumen menampilkan paket yang sudah lolos Tahap 1 dan didelegasikan kepada Anda.</p></div></div>
         <div class="guide-step"><div class="guide-no">2</div><div><h6>Periksa dokumen</h6><p>Unduh dan periksa KAK serta HPS dari kolom Dokumen, dan buka <b>Kertas Kerja</b> untuk melihat hasil formulir.</p></div></div>
         <div class="guide-step"><div class="guide-no">3</div><div><h6>Putuskan hasil verifikasi</h6><ul>
-          <li><b>Setujui Final</b> aktif setelah semua dokumen wajib lengkap. Setelah itu transaksi dilakukan oleh: PPK (Konsolidasi di atas Rp 200 Juta), Pokja (Non Konsolidasi di atas Rp 200 Juta), atau Pejabat Pengadaan (HPS sampai dengan Rp 200 Juta).</li>
+          <li><b>Setujui Final</b>: untuk Pokja aktif setelah semua dokumen wajib lengkap. Admin dan Pejabat Pengadaan dapat menyetujui cukup dengan KAK dan HPS, walau Surat Permohonan, Justifikasi PPK, Analisis Pasar, atau metode belum dilengkapi. Setelah itu transaksi dilakukan oleh: PPK (Konsolidasi di atas Rp 200 Juta), Pokja (Non Konsolidasi di atas Rp 200 Juta), atau Pejabat Pengadaan (HPS sampai dengan Rp 200 Juta).</li>
           <li><b>Minta Revisi</b> mengembalikan paket ke OPD untuk diperbaiki.</li>
           <li><b>Tolak</b> menghentikan pengajuan.</li></ul></div></div>
         <div class="guide-step"><div class="guide-no">4</div><div><h6>Klarifikasi</h6><p>Gunakan tombol percakapan untuk berkomunikasi dengan OPD terkait paket.</p></div></div>
@@ -1777,6 +1777,11 @@ const dokWajibItem = p => { const j = jalurDari(p.Jenis_Tenaga_Alih_Daya, p.Calo
 const namaPelaksana = j => j.pelaksana === 'PPK' ? 'PPK' : namaVerif(j.pelaksana);
 const ketJalur = j => j.label + '. Verifikasi Tahap 2 oleh ' + namaVerif(j.verif) + '. Transaksi dilakukan oleh ' + (j.pelaksana === 'PPK' ? 'PPK' : namaVerif(j.pelaksana)) + '.';
 const isOpd = r => r === 'OPD';
+// Admin dan Pejabat Pengadaan boleh menyetujui walau Surat Permohonan, Justifikasi PPK, Analisis Pasar (dan metode) belum ada.
+// KAK dan HPS tetap wajib. Pokja tetap harus menunggu semua dokumen lengkap.
+const bolehSetujui = (p, role) => p.DokLengkap || ((isAdmin(role) || isPP(role)) && !!(p.Dok.kak && p.Dok.hps));
+// Daftar yang belum dilengkapi, untuk peringatan sebelum menyetujui
+const belumLengkap = p => (p.DokWajib || []).filter(k => !p.Dok[k]).map(k => DOK_PENDEK[k]).concat(p.PerluMetode ? ['pilihan metode'] : []);
 
 const state = {
   username: null, role: null, email: null, ringkasan: null, list: [], total: 0, halaman: 1, memuat: false,
@@ -3314,10 +3319,10 @@ function aksiKartu(p) {
       : '') +
       (['Menunggu Verifikasi Tahap 2', 'Revisi Dokumen', 'Lolos Tahap 1'].indexOf(p.Status) >= 0
         ? '<div class="small-note w-100 fw-bold mt-1">Verifikasi Tahap 2 oleh Admin' + (p.PokjaDitugaskan ? ' (menggantikan ' + esc(p.PokjaDitugaskan) + ')' : '') + '</div>' +
-          '<button class="btn btn-sm btn-ok" data-act="Tahap2_Setuju" data-id="' + id + '" ' + (p.DokLengkap ? '' : 'disabled title="Dokumen wajib belum lengkap"') + '><i class="bi bi-check-all me-1"></i>Setujui Pengajuan</button>' +
+          '<button class="btn btn-sm btn-ok" data-act="Tahap2_Setuju" data-id="' + id + '" ' + (bolehSetujui(p, role) ? '' : 'disabled title="KAK dan HPS belum lengkap"') + '><i class="bi bi-check-all me-1"></i>Setujui Pengajuan</button>' +
           '<button class="btn btn-sm btn-warn" data-act="Tahap2_Revisi" data-id="' + id + '"><i class="bi bi-pencil-square me-1"></i>Revisi Dokumen</button>' +
           '<button class="btn btn-sm btn-quiet" data-act="Tahap2_Tolak" data-id="' + id + '"><i class="bi bi-trash me-1"></i>Tolak</button>' +
-          (p.DokLengkap ? '' : '<div class="small-note w-100 text-warning">Setujui terkunci: dokumen wajib atau metode belum lengkap.</div>') : '') +
+          (p.DokLengkap ? '' : '<div class="small-note w-100 text-warning">' + (bolehSetujui(p, role) ? 'Belum dilengkapi OPD: ' + esc(belumLengkap(p).join(', ')) + '. Tetap dapat disetujui.' : 'Setujui terkunci: KAK dan HPS belum lengkap.') + '</div>') : '') +
       (['Menunggu Verifikasi Tahap 2', 'Revisi Dokumen', 'Lolos Tahap 1'].indexOf(p.Status) >= 0
         ? '<button class="btn btn-sm btn-quiet" data-act="batal:loloT1" data-id="' + id + '" title="Tarik paket kembali ke Tahap 1; delegasi ke verifikator Tahap 2 otomatis batal"><i class="bi bi-arrow-counterclockwise me-1"></i>Batalkan Lolos Tahap 1</button>' : '') +
       (['Revisi', 'Penyedia Ditolak'].indexOf(p.Status) >= 0
@@ -3336,13 +3341,13 @@ function aksiKartu(p) {
 
   // 3. Role Pokja (Verifikasi Tahap 2: Dokumen Persiapan KAK, Kertas Kerja, HPS)
   if (isPokja(role)) {
-    const dis = !p.DokLengkap ? 'disabled title="Dokumen wajib belum lengkap"' : '';
+    const dis = !bolehSetujui(p, role) ? 'disabled title="Dokumen wajib belum lengkap"' : '';
     const isTahap2 = p.Status === 'Menunggu Verifikasi Tahap 2' || p.Status === 'Revisi Dokumen' || p.Status === 'Lolos Tahap 1';
     return (isTahap2
       ? '<button class="btn btn-sm btn-ok" data-act="Tahap2_Setuju" data-id="' + id + '" ' + dis + '><i class="bi bi-check-all me-1"></i>Setujui Pengajuan</button>' +
         '<button class="btn btn-sm btn-warn" data-act="Tahap2_Revisi" data-id="' + id + '"><i class="bi bi-pencil-square me-1"></i>Revisi Dokumen</button>' +
         '<button class="btn btn-sm btn-quiet" data-act="Tahap2_Tolak" data-id="' + id + '"><i class="bi bi-trash me-1"></i>Tolak</button>' +
-        (p.DokLengkap ? '' : '<div class="small-note w-100 text-warning">Setujui terkunci: dokumen wajib atau metode belum lengkap.</div>') +
+        (p.DokLengkap ? '' : '<div class="small-note w-100 text-warning">' + (bolehSetujui(p, role) ? 'Belum dilengkapi OPD: ' + esc(belumLengkap(p).join(', ')) + '. Tetap dapat disetujui.' : 'Setujui terkunci: dokumen wajib atau metode belum lengkap.') + '</div>') +
         (p.Status === 'Revisi Dokumen' ? '<div class="small-note w-100">Menunggu OPD memperbaiki dan mengirim ulang dokumen.</div>' : '')
       : '') +
       (['Disetujui', 'Ditolak'].indexOf(p.Status) >= 0 || p.Status === 'Revisi Dokumen'
@@ -5683,7 +5688,7 @@ function terapkanDokModal() {
   const bn = $('#dokBanner'), kurang = wajib.filter(k => !p.Dok[k]).map(k => DOK_PENDEK[k]);
   if (t2 && (kurang.length || (perluPilih && !mt))) {
     bn.style.display = '';
-    bn.innerHTML = '<b>Wajib dilengkapi:</b> ' + (perluPilih && !mt ? 'pilihan metode' + (kurang.length ? ', ' : '') : '') + esc(kurang.join(', ')) + '. Paket belum dapat disetujui final sebelum semuanya lengkap.';
+    bn.innerHTML = '<b>Wajib dilengkapi:</b> ' + (perluPilih && !mt ? 'pilihan metode' + (kurang.length ? ', ' : '') : '') + esc(kurang.join(', ')) + '. Segera lengkapi sebelum paket disetujui final.';
   } else bn.style.display = 'none';
 }
 async function kirimUlangTahap2(id, btn) {
@@ -5755,7 +5760,7 @@ async function isiPilihanPokja(terpilih, item, izinAdmin) {
 
 async function bukaAksi(id, statusBaru, customJudul) {
   const p = state.list.find(x => x.ID_Pengajuan === id); if (!p) return;
-  if (statusBaru === 'Disetujui' && !p.DokLengkap) { toast('Dokumen wajib harus lengkap sebelum disetujui final (' + (p.DokWajib || []).map(k => DOK_PENDEK[k]).join(', ') + ').', 'warning'); return; }
+  if (statusBaru === 'Disetujui' && !bolehSetujui(p, state.role)) { toast('Belum dapat disetujui. Belum dilengkapi: ' + belumLengkap(p).join(', ') + '.', 'warning'); return; }
 
   // Penentuan jenis aksi (status "Penyedia Ditolak" / "Ditolak" tidak mengandung kata "Tolak" berhuruf besar)
   const tolakPenyedia = statusBaru === 'Penyedia Ditolak';
@@ -5771,7 +5776,7 @@ async function bukaAksi(id, statusBaru, customJudul) {
   $('#aksiCatatan').value = '';
   $('#aksiHint').textContent = tolakPenyedia ? 'Alasan ini akan dilihat OPD, lalu OPD dapat memilih penyedia pengganti.'
     : perbaikiT1 ? 'OPD dapat mengganti penyedia, link katalog, data paket, maupun berkas, lalu mengajukan kembali ke Verifikasi Tahap 1.'
-    : statusBaru === 'Disetujui' ? 'Catatan bersifat opsional dan akan tampil jelas pada paket di tampilan OPD.' : '';
+    : statusBaru === 'Disetujui' ? (p.DokLengkap ? '' : 'Perhatian: belum dilengkapi OPD: ' + belumLengkap(p).join(', ') + '. Setelah disetujui, OPD tidak dapat mengunggah dokumen lagi. ') + 'Catatan bersifat opsional dan akan tampil jelas pada paket di tampilan OPD.' : '';
 
   // Penolakan penyedia cukup dengan alasan; item dokumen hanya untuk revisi / penolakan dokumen
   renderItemAksi((isRevisi || isTolak) && !tolakPenyedia, perbaikiT1);
