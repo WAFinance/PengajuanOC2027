@@ -1414,7 +1414,7 @@
           <li><b>Penyedia Ditolak</b>: klik <b>Ganti Penyedia</b> dan pilih penyedia lain.</li>
           <li><b>Menunggu Verifikasi Tahap 2</b>: dokumen sedang diperiksa Pokja atau Pejabat Pengadaan sesuai jalur pengadaan paket.</li>
           <li><b>Revisi</b>: Admin meminta perbaikan pada Tahap 1. Klik <b>Perbaiki</b> untuk mengganti penyedia, link katalog, data paket, atau berkas, lalu klik <b>Kirim ulang revisi</b>.</li>
-          <li><b>Revisi Dokumen</b>: verifikator Tahap 2 meminta perbaikan dokumen. Klik <b>Perbaiki dokumen</b>, lalu <b>Kirim ulang</b>. Paket tetap di Tahap 2 dan kembali ke verifikator yang sama, tanpa melalui Admin. Gunakan tombol <b>Klarifikasi</b> untuk berdiskusi langsung dengannya.</li>
+          <li><b>Revisi Dokumen</b>: verifikator Tahap 2 meminta perbaikan. Anda dapat memperbaiki semua item: klik <b>Perbaiki formulir</b> untuk data isian dan <b>Perbaiki dokumen</b> untuk berkas, lalu klik <b>Kirim ulang</b>. Paket tetap di Tahap 2 dan kembali ke verifikator yang sama, tanpa melalui Admin. Gunakan tombol <b>Klarifikasi</b> untuk berdiskusi langsung dengannya.</li>
           <li><b>Disetujui</b> atau <b>Ditolak</b>: hasil akhir pengajuan.</li></ul></div></div>
         <div class="guide-step"><div class="guide-no">6</div><div><h6>Klarifikasi</h6><p>Gunakan tombol <b>Klarifikasi</b> untuk berkomunikasi dengan verifikator. Perkembangan pengajuan dapat dilihat pada status paket di menu Pengajuan.</p></div></div>
         <div class="guide-step"><div class="guide-no">7</div><div><h6>Lupa password</h6><p>Di halaman masuk, klik <b>Lupa password?</b>, masukkan email terdaftar, lalu isi kode verifikasi 6 digit dan password baru.</p></div></div>
@@ -2542,6 +2542,43 @@ const api = async (fn, ...args) => {
       return { ok: true, message: 'Revisi pengajuan ' + id + ' berhasil dikirim ulang.' };
     }
 
+    /* ---- PERBAIKAN FORMULIR SAAT REVISI DOKUMEN (Tahap 2; tidak dibatasi periode, status tetap Revisi Dokumen) ---- */
+    case 'revisiFormulirT2': {
+      const [id, d] = args;
+      const kurangF = cekWajibServer(d); if (kurangF) return { ok: false, message: kurangF };
+      const refF = fbDb.collection('pengajuan').doc(id);
+      const snapF = await refF.get();
+      if (!snapF.exists) throw new Error('Pengajuan tidak ditemukan.');
+      const lamaF = snapF.data();
+      if (lamaF.status !== 'Revisi Dokumen') return { ok: false, message: 'Status paket sudah berubah menjadi "' + lamaF.status + '". Perbaikan tidak disimpan agar data terbaru tidak tertimpa. Muat ulang halaman lalu periksa kembali.' };
+      const updF = {
+        nama_paket: d.nama, calon_penyedia: d.penyedia, nilai_hps: d.nilai,
+        jenis_tenaga_alih_daya: d.jenis, jumlah_tenaga: d.jumlah, link_katalog: d.link,
+        kode_rup: d.rup || null, pagu_anggaran: d.pagu || null
+      };
+      const ubahF = [];
+      if (String(lamaF.calon_penyedia || '') !== String(d.penyedia || '')) {
+        const riwayatF = lamaF.riwayat_penyedia || [];
+        riwayatF.push({ penyedia_lama: lamaF.calon_penyedia, hps_lama: lamaF.nilai_hps, tanggal: new Date().toISOString(), alasan: 'Penggantian penyedia saat Revisi Dokumen (Tahap 2)' });
+        updF.riwayat_penyedia = riwayatF;
+        ubahF.push('Penyedia: "' + lamaF.calon_penyedia + '" menjadi "' + d.penyedia + '"');
+      }
+      if (Number(lamaF.nilai_hps) !== Number(d.nilai)) ubahF.push('HPS: ' + rp(lamaF.nilai_hps) + ' menjadi ' + rp(d.nilai));
+      if (Number(lamaF.pagu_anggaran || 0) !== Number(d.pagu || 0)) ubahF.push('Pagu anggaran diubah');
+      if (String(lamaF.kode_rup || '') !== String(d.rup || '')) ubahF.push('Kode RUP diubah');
+      if (String(lamaF.link_katalog || '') !== String(d.link || '')) ubahF.push('Link katalog diganti');
+      if (String(lamaF.nama_paket || '') !== String(d.nama || '')) ubahF.push('Nama paket diubah');
+      if (String(lamaF.jenis_tenaga_alih_daya || '') !== String(d.jenis || '') || Number(lamaF.jumlah_tenaga) !== Number(d.jumlah)) ubahF.push('Jenis/jumlah tenaga diubah');
+      await refF.update(updF);
+      if (ubahF.length) {
+        await refF.collection('klarifikasi').add({
+          pengirim: state.username, role: state.role, created_at: firebase.firestore.FieldValue.serverTimestamp(),
+          pesan: '[Perbaikan Formulir] OPD memperbaiki data formulir pada Revisi Dokumen.\nPerubahan data: ' + ubahF.join('; ') + '.'
+        });
+      }
+      return { ok: true, message: ubahF.length ? 'Perbaikan formulir disimpan. Lengkapi/ganti dokumen bila perlu, lalu klik Kirim ulang.' : 'Tidak ada perubahan data formulir. Lanjutkan dengan memperbaiki dokumen, lalu klik Kirim ulang.' };
+    }
+
     /* ---- UBAH STATUS (Admin / Pokja) ---- */
     case 'ubahStatus': {
       const [id, statusBaru, catatan, itemsArg, opsi] = args;
@@ -3244,6 +3281,7 @@ function aksiKartu(p) {
     }
     // Revisi Dokumen dari Tahap 2: proses tetap di Tahap 2, kirim ulang langsung ke verifikator yang sama
     if (p.Status === 'Revisi Dokumen') {
+      html += '<button class="btn btn-sm btn-warn" data-act="edit" data-id="' + id + '" title="Perbaiki isian formulir (nama paket, penyedia, HPS, jenis dan jumlah tenaga, link katalog, RUP, pagu)"><i class="bi bi-pencil-square me-1"></i>Perbaiki formulir</button>';
       html += '<button class="btn btn-sm btn-main" data-act="kirimulangT2" data-id="' + id + '"' + (p.DokLengkap ? '' : ' disabled title="Lengkapi dokumen wajib terlebih dahulu"') + '><i class="bi bi-send-check me-1"></i>Kirim ulang ke ' + esc(namaVerif(p.Jalur.verif)) + '</button>';
     }
     if (blokOpd(false)) {
@@ -4796,7 +4834,7 @@ document.addEventListener('click', e => {
   const id = b.dataset.id, act = b.dataset.act;
   if (act === 'pokja-semua') { document.querySelectorAll('#listPokja .opd-group-card').forEach(c => { state.expandedOpd[c.id] = b.dataset.buka === '1'; }); return renderPokja(); }
   if (act === 'akun') return ubahAkun(b.dataset.user, b.dataset.status, b);
-  const itDok = act === 'dok' ? state.list.find(x => x.ID_Pengajuan === id) : null;
+  const itDok = (act === 'dok' || act === 'edit') ? state.list.find(x => x.ID_Pengajuan === id) : null;
   const dokBebasPeriode = itDok && STATUS_OPD_TAHAP2.indexOf(itDok.Status) >= 0;
   if (act === 'kirimulangT2') return kirimUlangTahap2(id, b);
   if (['baru', 'edit', 'dok', 'gantipen'].indexOf(act) >= 0 && !dokBebasPeriode && blokOpd(true)) return;
@@ -5395,7 +5433,7 @@ function terapkanJalurForm() {
 function resetForm() {
   $('#formPengajuan').reset();
   $('#pickList').innerHTML = htmlPickList();
-  state.editingId = null; state.pen = { nama: '', total: 0, jumlah: 0, ada: false, isNonUmkk: false };
+  state.editingId = null; state.editStatus = null; state.pen = { nama: '', total: 0, jumlah: 0, ada: false, isNonUmkk: false };
   $('#panelForm').classList.remove('editing');
   $('#btnKirim').textContent = 'Kirim pengajuan';
   $('#fileSection').style.display = '';
@@ -5421,17 +5459,20 @@ $('#btnBatalEdit').addEventListener('click', () => { resetForm(); tutupForm(); }
 
 async function mulaiEdit(id) {
   let p = state.list.find(x => x.ID_Pengajuan === id); if (!p) return;
+  let stSegar = p.Status;
   try {
     const dd = (await snapPengajuan()).docs.find(x => x.id === id);
     if (dd) {
       const d = dd.data();
-      if (d.status !== 'Revisi') { toast('Status paket sudah berubah menjadi "' + d.status + '". Data dimuat ulang.', 'warning'); muatData(false, true); return; }
+      stSegar = d.status;
+      if (d.status !== 'Revisi' && d.status !== 'Revisi Dokumen') { toast('Status paket sudah berubah menjadi "' + d.status + '". Data dimuat ulang.', 'warning'); muatData(false, true); return; }
       p = { ...p, Nama_Paket: d.nama_paket, Calon_Penyedia: d.calon_penyedia, Nilai_HPS: d.nilai_hps, Jenis_Tenaga_Alih_Daya: d.jenis_tenaga_alih_daya,
         Jumlah_Tenaga: d.jumlah_tenaga, Link_Katalog: d.link_katalog, Kode_RUP: d.kode_rup, Pagu_Anggaran: d.pagu_anggaran };
     }
   } catch (e) { /* pakai data daftar bila listener tidak tersedia */ }
   resetForm();
   state.editingId = id;
+  state.editStatus = stSegar === 'Revisi Dokumen' ? 'Revisi Dokumen' : 'Revisi';
   $('#fNama').value = p.Nama_Paket;
   setPil('fPenyedia', 'fPenyediaLain', daftarPenyedia(), p.Calon_Penyedia);
   updateBadgePenyedia(p.Calon_Penyedia, $('#badgeKategoriPenyedia'));
@@ -5442,7 +5483,7 @@ async function mulaiEdit(id) {
   $('#fRup').value = p.Kode_RUP || '';
   fPagu.value = p.Pagu_Anggaran ? Number(p.Pagu_Anggaran).toLocaleString('id-ID') : '';
   $('#panelForm').classList.add('editing');
-  $('#btnKirim').textContent = 'Kirim ulang revisi';
+  $('#btnKirim').textContent = state.editStatus === 'Revisi Dokumen' ? 'Simpan perbaikan formulir' : 'Kirim ulang revisi';
   // Berkas boleh diganti sekalian saat perbaikan (opsional: kosongkan jika tidak diganti)
   $('#pickList').innerHTML = htmlPickList(p.Dok);
   terapkanJalurForm();
@@ -5585,7 +5626,7 @@ async function kirimForm(konfirmasi) {
         await simpanDokumen(state.editingId, sumber, btn, { el: btn.parentElement, pos: 'beforebegin' });
         btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Mengirim ulang pengajuan';
       }
-      res = await call('revisiPengajuan', state.editingId, d, !!konfirmasi);
+      res = await call(state.editStatus === 'Revisi Dokumen' ? 'revisiFormulirT2' : 'revisiPengajuan', state.editingId, d, !!konfirmasi);
       if (!res.ok) { toast(res.message, 'danger'); return; }
       toast(res.message, 'success');
     }
