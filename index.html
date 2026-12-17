@@ -1274,6 +1274,14 @@
       <div class="modal-body">
         <div class="fw-bold mb-1" id="gabungOpd"></div>
         <div class="small-note mb-3">Hanya paket Konsolidasi milik OPD ini dengan penyedia yang sama. Paket asli tetap tersimpan dan dapat dipisahkan lagi.</div>
+        <div class="mb-3">
+          <div class="form-label mb-1">Apakah masih satu sub kegiatan pada RKA/DPA?</div>
+          <div class="d-flex gap-3">
+            <div class="form-check"><input class="form-check-input" type="radio" name="gabungSub" id="gabungSubYa" value="ya"><label class="form-check-label" for="gabungSubYa">Ya</label></div>
+            <div class="form-check"><input class="form-check-input" type="radio" name="gabungSub" id="gabungSubTidak" value="tidak"><label class="form-check-label" for="gabungSubTidak">Tidak</label></div>
+          </div>
+          <div class="small-note text-warning mt-1" id="gabungSubInfo" style="display:none">Paket hanya dapat digabung bila masih dalam satu sub kegiatan pada RKA/DPA.</div>
+        </div>
         <label class="form-label" for="gabungPenyedia">Penyedia</label>
         <select class="form-select mb-3" id="gabungPenyedia"></select>
         <div id="gabungList"></div>
@@ -2791,6 +2799,7 @@ const api = async (fn, ...args) => {
     case 'gabungPaket': {
       if (!bolehGabung(state.role)) throw new Error('Hanya Admin atau Pejabat Pengadaan yang dapat menggabungkan paket.');
       const ids = Array.from(new Set(args[0] || []));
+      if (args[1] !== true) throw new Error('Jawab \'Ya\' pada pertanyaan: masih satu sub kegiatan pada RKA/DPA? Paket hanya dapat digabung bila masih satu sub kegiatan.');
       if (ids.length < 2) throw new Error('Pilih minimal 2 paket.');
       if (ids.length > MAKS_GABUNG) throw new Error('Maksimal ' + MAKS_GABUNG + ' paket dalam satu gabungan.');
       if (!state.ref) await muatReferensi();
@@ -2813,7 +2822,7 @@ const api = async (fn, ...args) => {
           tx.update(r, { gabung_id: gid, gabung_anggota: ids, gabung_total: total, gabung_oleh: state.username, gabung_pada: new Date().toISOString() });
           tx.set(r.collection('klarifikasi').doc(), {
             pengirim: state.username, role: state.role, created_at: firebase.firestore.FieldValue.serverTimestamp(),
-            pesan: '[Paket Digabung: ' + gid + '] ' + ids.length + ' paket (' + ids.join(', ') + ') digabung menjadi 1 transaksi. Total HPS ' + rp(total) + '. Transaksi dilakukan oleh ' + pelaksana + '.'
+            pesan: '[Paket Digabung: ' + gid + '] ' + ids.length + ' paket (' + ids.join(', ') + ') digabung menjadi 1 transaksi. Total HPS ' + rp(total) + '. Transaksi dilakukan oleh ' + pelaksana + '. Dikonfirmasi: masih satu sub kegiatan pada RKA/DPA.'
           });
         });
       });
@@ -6079,6 +6088,7 @@ async function bukaGabung(opd) {
     const r = await call('calonGabung', opd);
     if (!r.grup.length) return toast('Tidak ada paket yang memenuhi syarat untuk digabung.', 'warning');
     state.gabungPilih = r.grup;
+    document.querySelectorAll('input[name="gabungSub"]').forEach(x => { x.checked = false; }); // jawaban dipilih ulang setiap kali
     $('#gabungOpd').textContent = opd;
     $('#gabungPenyedia').innerHTML = r.grup.map((g, i) => '<option value="' + i + '">' + esc(g.penyedia) + ' (' + g.paket.length + ' paket)</option>').join('');
     isiGabung();
@@ -6098,8 +6108,11 @@ function hitungGabung() {
   $('#gabungTotal').innerHTML = pilih.length < 2 ? 'Centang minimal 2 paket.'
     : pilih.length > MAKS_GABUNG ? 'Maksimal ' + MAKS_GABUNG + ' paket.'
     : pilih.length + ' paket &bull; Total HPS <b>' + rp(total) + '</b> &bull; 1 transaksi oleh <b>' + (total > BATAS_HPS ? 'PPK' : esc(namaVerif(ROLE_PP))) + '</b>';
-  $('#btnGabungOk').disabled = pilih.length < 2 || pilih.length > MAKS_GABUNG;
+  const sub = (document.querySelector('input[name="gabungSub"]:checked') || {}).value || '';
+  $('#gabungSubInfo').style.display = sub === 'tidak' ? '' : 'none';
+  $('#btnGabungOk').disabled = pilih.length < 2 || pilih.length > MAKS_GABUNG || sub !== 'ya';
 }
+document.querySelectorAll('input[name="gabungSub"]').forEach(x => x.addEventListener('change', hitungGabung));
 $('#gabungPenyedia').addEventListener('change', isiGabung);
 $('#gabungList').addEventListener('change', hitungGabung);
 $('#btnGabungOk').addEventListener('click', async () => {
@@ -6107,7 +6120,7 @@ $('#btnGabungOk').addEventListener('click', async () => {
   const ids = Array.from(document.querySelectorAll('#gabungList input:checked')).map(c => c.value);
   busy(btn, true, 'Menggabungkan');
   try {
-    const r = await call('gabungPaket', ids);
+    const r = await call('gabungPaket', ids, true);
     bootstrap.Modal.getOrCreateInstance($('#modalGabung')).hide();
     toast(r.message, 'success'); await muatData(false, true);
   } catch (e) { gagal(e); }
