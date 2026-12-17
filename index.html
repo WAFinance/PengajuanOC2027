@@ -1723,6 +1723,8 @@ function blokOpd(tampilToast) {
   return true;
 }
 const isAdmin = r => r === 'Admin' || r === 'Tim Konsolidasi';
+// Khusus Admin penuh (Tim Konsolidasi TIDAK termasuk): dipakai untuk hapus paket pengajuan
+const isAdminPenuh = r => r === 'Admin';
 const ROLE_PP = 'Pejabat Pengadaan';
 const isPP = r => r === ROLE_PP;
 // Pokja dan Pejabat Pengadaan sama-sama verifikator Tahap 2: tampilan dan hak akses mengikuti satu jalur
@@ -2626,6 +2628,32 @@ const api = async (fn, ...args) => {
       return { ok: true, message: labelB + '. Status ' + id + ' kembali ke ' + BATAL.ke + '.' };
     }
 
+    /* ---- HAPUS PAKET PENGAJUAN (khusus Admin) ---- */
+    case 'hapusPengajuan': {
+      if (!isAdminPenuh(state.role)) throw new Error('Hanya Admin yang dapat menghapus paket pengajuan.');
+      const [id] = args;
+      if (!id) throw new Error('ID pengajuan tidak valid.');
+      const ref = fbDb.collection('pengajuan').doc(id);
+      const snap = await ref.get();
+      if (!snap.exists) return { ok: false, message: 'Pengajuan ' + id + ' tidak ditemukan atau sudah dihapus.' };
+      const data = snap.data() || {};
+      const dok = {};
+      Object.keys(data).forEach(k => { if (k.indexOf('dokumen_') === 0 && data[k]) dok[k] = data[k]; });
+      // Hapus riwayat klarifikasi (subkoleksi) bersama dokumen induk; induk ikut di batch terakhir
+      const subDocs = (await ref.collection('klarifikasi').get()).docs;
+      const potong = [];
+      for (let i = 0; i < subDocs.length; i += 400) potong.push(subDocs.slice(i, i + 400));
+      if (!potong.length) potong.push([]);
+      for (let i = 0; i < potong.length; i++) {
+        const b = fbDb.batch();
+        potong[i].forEach(d => b.delete(d.ref));
+        if (i === potong.length - 1) b.delete(ref);
+        await b.commit();
+      }
+      await bersihkanDok(dok); // berkas Google Drive dipindah ke sampah (gagal tidak menghalangi)
+      return { ok: true, message: 'Paket ' + id + (data.nama_paket ? ' (' + data.nama_paket + ')' : '') + ' berhasil dihapus.' };
+    }
+
     /* ---- DELEGASI / GANTI POKJA (Admin) ---- */
     case 'delegasiPokja': {
       const [id, pokja, catatanD] = args;
@@ -3263,7 +3291,9 @@ function aksiKartu(p) {
         : '') +
       '<button class="btn btn-sm btn-line" data-act="cetak-kertas" data-id="' + id + '" title="Lihat / Cetak Kertas Kerja"><i class="bi bi-printer me-1 text-warning"></i>Kertas Kerja</button>' +
       '<button class="btn btn-sm btn-line text-warning" data-act="undangklarif" data-id="' + id + '" title="Kirim Undangan Klarifikasi Rapat"><i class="bi bi-envelope-paper me-1"></i>Undang</button>' +
-      '<button class="btn btn-sm btn-line" data-act="klarif" data-id="' + id + '"><i class="bi bi-chat-left-text"></i></button>';
+      '<button class="btn btn-sm btn-line" data-act="klarif" data-id="' + id + '"><i class="bi bi-chat-left-text"></i></button>' +
+      (isAdminPenuh(role)
+        ? '<button class="btn btn-sm btn-no" data-act="hapus" data-id="' + id + '" title="Hapus paket pengajuan ini secara permanen (khusus Admin)"><i class="bi bi-trash3-fill me-1"></i>Hapus Paket</button>' : '');
   }
 
   // 3. Role Pokja (Verifikasi Tahap 2: Dokumen Persiapan KAK, Kertas Kerja, HPS)
@@ -4784,6 +4814,10 @@ document.addEventListener('click', e => {
   // Aksi Verifikasi Tahap 1 & Tahap 2
   if (act === 'delegasi') return bukaDelegasi(id);
   if (act.indexOf('batal:') === 0) return bukaBatal(id, act.slice(6));
+  if (act === 'hapus') {
+    if (!isAdminPenuh(state.role)) return toast('Hanya Admin yang dapat menghapus paket pengajuan.', 'warning');
+    return bukaHapus(id);
+  }
   if (act === 'Tahap1_Setuju') return bukaAksi(id, 'Menunggu Verifikasi Tahap 2', 'Setujui Verifikasi Tahap 1 (Lanjut ke Tahap 2)');
   if (act === 'Tahap1_Perbaiki') return bukaAksi(id, 'Revisi', 'Minta Perbaikan Pengajuan (Tahap 1)');
   if (act === 'Tahap1_Tolak') return bukaAksi(id, 'Penyedia Ditolak', 'Tolak Penyedia (Minta OPD Ganti Penyedia)');
@@ -5744,6 +5778,24 @@ function bukaBatal(id, jenis) {
   bootstrap.Modal.getOrCreateInstance($('#modalAksi')).show();
 }
 
+// Admin: hapus paket pengajuan (konfirmasi dengan mengetik ID pengajuan)
+function bukaHapus(id) {
+  if (!isAdminPenuh(state.role)) { toast('Hanya Admin yang dapat menghapus paket pengajuan.', 'warning'); return; }
+  const p = state.list.find(x => x.ID_Pengajuan === id); if (!p) return;
+  state.konfirmasiAksi = { id, hapus: true };
+  $('#aksiJudul').textContent = 'Hapus Paket Pengajuan';
+  $('#aksiInfo').innerHTML = '<div class="fw-bold">' + esc(p.Nama_Paket) + '</div><div class="small-note text-muted">ID: ' + esc(id) + ' &bull; Penyedia: ' + esc(p.Calon_Penyedia) + ' &bull; Status: ' + esc(p.Status || '-') + '</div>';
+  $('#aksiLabel').textContent = 'Ketik ID pengajuan (' + id + ') untuk konfirmasi';
+  $('#aksiCatatan').value = '';
+  $('#aksiCatatan').placeholder = id;
+  $('#aksiHint').textContent = 'Tindakan ini permanen dan tidak dapat dibatalkan. Data paket, riwayat klarifikasi, dan berkas yang diunggah ke Google Drive akan dihapus. OPD dan verifikator tidak akan melihat paket ini lagi.';
+  renderItemAksi(false, false);
+  $('#aksiPokjaWrap').style.display = 'none';
+  const ok = $('#btnAksiOk'); ok.disabled = false; ok.className = 'btn btn-no'; ok.textContent = 'Hapus Permanen';
+  bootstrap.Modal.getOrCreateInstance($('#modalAksi')).show();
+}
+$('#modalAksi').addEventListener('hidden.bs.modal', () => { $('#aksiCatatan').placeholder = ''; });
+
 // Admin: delegasikan / ganti Pokja pada paket yang sudah lolos Tahap 1
 function itemDelegasiDariDaftar(id) {
   for (const k of Object.keys(state.deleg || {})) {
@@ -5781,6 +5833,17 @@ $('#btnAksiOk').addEventListener('click', async () => {
     const v = $('#ia-' + c.dataset.item).value.trim();
     if (v) items[c.dataset.item] = v;
   });
+  if (k.hapus) {
+    if (!isAdminPenuh(state.role)) { toast('Hanya Admin yang dapat menghapus paket pengajuan.', 'warning'); return; }
+    if (catatan.toLowerCase() !== String(k.id).toLowerCase()) { toast('Ketik ID pengajuan ' + k.id + ' dengan benar untuk mengonfirmasi penghapusan.', 'warning'); $('#aksiCatatan').focus(); return; }
+    const btnH = $('#btnAksiOk'); busy(btnH, true, 'Menghapus');
+    try {
+      const res = await call('hapusPengajuan', k.id);
+      bootstrap.Modal.getOrCreateInstance($('#modalAksi')).hide();
+      toast(res.message, res.ok === false ? 'warning' : 'success'); await muatData(false, true);
+    } catch (err) { gagal(err); } finally { busy(btnH, false); }
+    return;
+  }
   if (k.batal) {
     const btnB = $('#btnAksiOk'); busy(btnB, true, 'Membatalkan');
     try {
