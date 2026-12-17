@@ -555,13 +555,17 @@
     /* Paket gabungan: baris induk + daftar paket anggota */
     .lv tbody tr.row-gabungan td { border-top: 2px solid var(--line2); }
     .lv tbody tr.row-gabungan td:first-child { box-shadow: inset 3px 0 0 var(--blue); }
+    /* Pemisah antar nomor: pita lebar berwarna latar sehingga tiap blok (termasuk paket gabungan + sub paketnya) terbaca terpisah */
+    .lv tr.unit-sep td { padding: 0 !important; height: 16px; background: var(--bg2) !important; border-top: 1px solid var(--line2) !important; border-bottom: 1px solid var(--line2) !important; box-shadow: none !important; }
+    /* Sub paket menjorok: garis biru pindah ke kolom Paket (bukan di tepi tabel) agar terpisah dari garis baris induk gabungan */
+    .lv tbody tr.gab-sub td:first-child, .lv tbody tr.gab-det td:first-child { box-shadow: none !important; }
+    .lv tbody tr.gab-sub td:nth-child(2), .lv tbody tr.gab-det td:nth-child(2) { box-shadow: inset 3px 0 0 var(--blue); padding-left: 1.6rem; }
     .lv tr.gab-sub td { padding-top: .35rem; padding-bottom: .35rem; background: rgba(56,189,248,.04); }
-    .lv .gab-sub-line { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; padding-left: .4rem; }
+    .lv .gab-sub-line { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
     .lv .gab-sub-ic { color: var(--muted); }
     .lv .gab-sub-main { flex: 1 1 260px; min-width: 200px; }
     .lv .gab-sub-hps { min-width: 120px; text-align: right; font-weight: 700; }
     .lv tr.gab-det td { background: rgba(56,189,248,.07); }
-    .lv tr.gab-det td:first-child { box-shadow: inset 3px 0 0 var(--line2); }
     .lv .cat-row .cat-box { margin: 0 0 .6rem; font-size: .92rem; padding: .75rem 1rem; }
     .lv .cat-row .cat-hint { margin: 0 0 .5rem; }
 
@@ -3624,6 +3628,9 @@ function tabelList(list) {
   if (!list.length) return '<div class="empty"><i class="bi bi-inbox"></i>' + (state.filter || state.cari ? 'Tidak ada pengajuan yang cocok.' : 'Belum ada pengajuan dari OPD Anda.') + '</div>';
   const byId = {}; list.forEach(p => { byId[p.ID_Pengajuan] = p; });
   const sudah = {}; let no = 0;
+  // Tiap nomor adalah satu blok; antar blok diberi baris pemisah agar batasnya jelas (terutama paket gabungan)
+  const kolSep = isPokja(state.role) ? 6 : 7;
+  const pemisah = '<tr class="unit-sep" aria-hidden="true"><td colspan="' + kolSep + '"></td></tr>';
   const baris = list.map(p => {
     const g = p.Gabungan;
     if (g && g.sah) {
@@ -3632,7 +3639,7 @@ function tabelList(list) {
       return barisGabunganInduk(g, ++no, byId);
     }
     return barisPaket(p, ++no, '', false);
-  }).join('');
+  }).filter(Boolean).join(pemisah);
   return '<div class="table-responsive"><table class="tbl lv"><thead><tr><th>No</th><th>Paket</th><th>Penyedia</th><th>Dokumen</th><th style="text-align:right">HPS</th><th>Status</th>' + (isPokja(state.role) ? '' : '<th style="text-align:right">Aksi</th>') + '</tr></thead><tbody>' +
     baris + '</tbody></table></div>';
 }
